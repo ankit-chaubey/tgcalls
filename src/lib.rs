@@ -98,7 +98,7 @@ mod p2p;
 
 use std::time::Instant;
 
-pub use calls::{CallStatus, Calls, CallsBuilder, Progress};
+pub use calls::{CallStatus, Calls, CallsBuilder, Event, Events, Progress};
 pub use conference::{
     incoming_conference_call, migrate_from_p2p, ConferenceCall, ConferenceCalls, ConferenceEvent,
     ConferenceInvite, ConferenceState, ConferenceTarget,

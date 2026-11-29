@@ -22,6 +22,7 @@ pub(super) struct Handlers {
     pub(super) event: Option<EventHandler>,
     pub(super) frames: Option<FramesHandler>,
     pub(super) remote_source: Option<RemoteSourceHandler>,
+    pub(super) bus: Option<Bus>,
 }
 
 pub(super) type Reply<T> = oneshot::Sender<Result<T, TgCallsError>>;
@@ -79,9 +80,16 @@ impl Worker {
 
             rt.block_on(async move {
                 let mut call = Call::new(client, chat_id);
-                if let Some(handler) = handlers.event {
-                    call.on_event(move |event| handler(ChatId::from(chat_id), event));
-                }
+                let (handler, bus) = (handlers.event, handlers.bus);
+                call.on_event(move |event| {
+                    let chat = ChatId::from(chat_id);
+                    if let Some(handler) = &handler {
+                        handler(chat, event.clone());
+                    }
+                    if let Some(bus) = &bus {
+                        let _ = bus.send((chat, event.into()));
+                    }
+                });
                 if let Some(handler) = handlers.frames {
                     call.on_frames(move |_id, mode, device, frames| {
                         handler(ChatId::from(chat_id), mode, device, frames)

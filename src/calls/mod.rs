@@ -13,6 +13,7 @@
 //! matter.
 
 mod builder;
+mod events;
 mod play;
 mod query;
 mod status;
@@ -35,6 +36,8 @@ use tokio::sync::oneshot;
 
 pub use builder::CallsBuilder;
 use builder::Defaults;
+pub(crate) use events::Bus;
+pub use events::{Event, Events};
 pub use status::*;
 use worker::*;
 
@@ -61,6 +64,7 @@ pub struct Calls {
     max_concurrent: Option<usize>,
     defaults: Defaults,
     conferences: ConferenceCalls,
+    bus: Bus,
 }
 
 impl Calls {
@@ -77,14 +81,27 @@ impl Calls {
         max_concurrent: Option<usize>,
         defaults: Defaults,
     ) -> Self {
+        let bus = events::bus();
+        let handlers = Handlers {
+            bus: Some(bus.clone()),
+            ..Handlers::default()
+        };
         Self {
-            conferences: ConferenceCalls::new(client.clone(), max_concurrent),
+            conferences: ConferenceCalls::new(client.clone(), max_concurrent, bus.clone()),
             client,
             active: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
-            handlers: Arc::new(std::sync::Mutex::new(Handlers::default())),
+            handlers: Arc::new(std::sync::Mutex::new(handlers)),
             max_concurrent,
             defaults,
+            bus,
         }
+    }
+
+    /// Every group and conference event as a stream you can `await` in a loop.
+    /// Works alongside [`Calls::on_event`] and needs no setup before a chat's
+    /// first call, unlike the callbacks.
+    pub fn events(&self) -> Events {
+        Events::new(&self.bus)
     }
 
     /// The encrypted conference calls. Shares this manager's client, limit and

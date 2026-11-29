@@ -43,16 +43,22 @@ pub struct ConferenceCalls {
     pub(super) client: ferogram::Client,
     pub(super) active: Arc<tokio::sync::Mutex<HashMap<i64, Arc<ConferenceCall>>>>,
     pub(super) event_handler: Arc<Mutex<Option<ManagerEventHandler>>>,
+    pub(super) bus: crate::calls::Bus,
     pub(super) max_concurrent: Option<usize>,
 }
 
 impl ConferenceCalls {
-    pub(crate) fn new(client: ferogram::Client, max_concurrent: Option<usize>) -> Self {
+    pub(crate) fn new(
+        client: ferogram::Client,
+        max_concurrent: Option<usize>,
+        bus: crate::calls::Bus,
+    ) -> Self {
         Self {
             client,
             active: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
             event_handler: Arc::new(Mutex::new(None)),
             max_concurrent,
+            bus,
         }
     }
 
@@ -86,13 +92,16 @@ impl ConferenceCalls {
         // nothing was ever joined on it yet (same rule as
         // `Calls::get_or_create`).
         let handler = self.event_handler.lock().unwrap().clone();
+        let bus = self.bus.clone();
         let conference = Arc::new(ConferenceCall::new(
             self.client.clone(),
             chat_id,
             move |event| {
+                let chat = ChatId::from(chat_id);
                 if let Some(handler) = &handler {
-                    handler(ChatId::from(chat_id), event);
+                    handler(chat, event.clone());
                 }
+                let _ = bus.send((chat, event.into()));
             },
         ));
 

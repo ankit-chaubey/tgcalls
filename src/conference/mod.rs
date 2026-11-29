@@ -28,11 +28,16 @@
 //! RPC-then-ntg-call work, one step at a time.
 
 mod actor;
+mod blocks;
 mod chain;
+mod controls;
+mod engine;
 mod events;
 mod info;
 mod join;
+mod lifecycle;
 mod manager;
+mod messages;
 mod streams;
 mod target;
 
@@ -43,6 +48,7 @@ use tokio::sync::{mpsc, oneshot};
 
 use actor::*;
 use chain::*;
+use engine::Actor;
 pub use events::*;
 use join::*;
 pub use manager::*;
