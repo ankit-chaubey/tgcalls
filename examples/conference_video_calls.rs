@@ -26,6 +26,7 @@ use std::sync::Arc;
 
 use tgcalls::{
     ConferenceCall, ConferenceEvent, ConferenceTarget, Media, MediaDescription, StreamMode,
+    VideoQuality,
 };
 
 #[tokio::main]
@@ -137,7 +138,7 @@ async fn main() -> anyhow::Result<()> {
     conference
         .set_sources(
             StreamMode::Capture,
-            &Media::av(&path, &path, width, height, fps),
+            &Media::av(&path, VideoQuality::new(width, height, fps)),
         )
         .await?;
     println!("{invitee} joined, now streaming {width}x{height} @ {fps}fps: {path}");

@@ -7,7 +7,7 @@
 //           mic on | mic off | screen on | screen off | state | quit
 use std::io::BufRead;
 
-use tgcalls::{Calls, Media};
+use tgcalls::{Calls, Media, VideoQuality};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -52,7 +52,7 @@ async fn main() -> anyhow::Result<()> {
             "resume" => calls.resume(chat_id).await,
             "cam on" => {
                 calls
-                    .set_video(chat_id, Media::video(&path, 1280, 720, 30).camera)
+                    .set_video(chat_id, Media::video(&path, VideoQuality::HD_720).camera)
                     .await
             }
             "cam off" => calls.set_video(chat_id, None).await,
@@ -64,7 +64,7 @@ async fn main() -> anyhow::Result<()> {
             "mic off" => calls.set_audio(chat_id, None).await,
             "screen on" => {
                 calls
-                    .set_screen(chat_id, Some(Media::screen(1280, 720, 30)))
+                    .set_screen(chat_id, Some(Media::screen(VideoQuality::HD_720)))
                     .await
             }
             "screen off" => calls.set_screen(chat_id, None).await,

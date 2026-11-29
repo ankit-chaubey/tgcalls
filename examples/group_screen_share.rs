@@ -1,5 +1,5 @@
 use anyhow::Result;
-use tgcalls::{Call, Media};
+use tgcalls::{Call, Media, VideoQuality};
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -26,7 +26,7 @@ async fn main() -> Result<()> {
     call.join(Media::audio(&audio_path)).await?;
     println!("joined group call.");
 
-    let screen = Media::screen(1280, 720, 30);
+    let screen = Media::screen(VideoQuality::HD_720);
     call.set_screen(Some(screen)).await?;
     println!("presentation started. Press Enter to stop.");
 

@@ -1,11 +1,11 @@
 // Recording a voice chat's incoming audio to a file, through Calls -
 // joins silently first if not already in the call.
 //
-// The output extension picks how it is written: `.ogg` / `.opus` keep the
-// received Opus as it is and `.pcm` / `.raw` write raw PCM, both without
-// ffmpeg. Anything else (`.mp3`, `.wav`, ...) is encoded by ffmpeg.
+// The output extension picks how it is written. ntgcalls writes .ogg .opus
+// .wav .flac .m4a .mkv .webm .mp4 and raw .pcm by itself; anything else,
+// like .mp3, is encoded by ffmpeg.
 //
-// usage: recording_calls <chat_id> <output.mp3|output.ogg> <seconds>
+// usage: recording_calls <chat_id> <output> <seconds>
 use tgcalls::{CallEvent, Calls, Media};
 
 #[tokio::main]

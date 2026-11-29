@@ -13,32 +13,30 @@
 //!   once with your `Dispatcher` and most bots never touch [`Call`] at all.
 //!
 //! [`Media`] builds the ffmpeg-backed (or device-backed) sources both
-//! layers stream. [`MediaStream`] is the shorter way in: one builder with
-//! [`AudioQuality`] and [`VideoQuality`] presets, passthrough and a start
-//! offset, played with [`Calls::play_stream`].
-//! [`P2PCall`] is the separate private (1:1) call flow.
+//! layers stream. [`P2PCall`] is the separate private (1:1) call flow.
 //! [`ConferenceCall`] is Telegram's newer E2E-encrypted call type - a
 //! genuinely different join/signaling flow (block chains, not participant
 //! updates), documented in the `e2e` module.
 //!
 //! # Where ffmpeg is needed
 //!
-//! ntgcalls reads and writes a few formats itself. [`Media`] only starts
-//! ffmpeg for what it cannot read:
+//! ntgcalls reads and decodes most media itself: Opus, FLAC, MP3, WAV, AAC,
+//! Ogg, MP4, Matroska and WebM, and it forwards H.264, VP8, VP9 and AV1
+//! video as it is. ffmpeg is a fallback, not the default.
 //!
 //! | You have | Use | ffmpeg |
 //! |---|---|---|
-//! | Ogg Opus file | `Media::audio_ogg`, or `audio_passthrough` / `play_passthrough` | no |
-//! | Matroska (`.mkv` / `.webm`) with H.264, VP8, VP9 or AV1 | `Media::video_matroska`, or `video_passthrough` / `play_passthrough` | no (its audio track: yes, a copy) |
-//! | Raw PCM or I420 file | `Media::audio_raw` / `video_raw` | no |
+//! | A local audio or video file ntgcalls can read | `Calls::play`, `Media::audio` / `video` / `av` / `file` | no |
+//! | A URL, a codec ntgcalls cannot read, or a seek | the same calls | yes, copying the stream when it is already Opus, H.264, VP8, VP9 or AV1 |
+//! | Raw PCM or I420 file | `Media::pcm` / `i420` | no |
 //! | Your own Opus packets or encoded frames | `Media::external_opus_audio` / `external_encoded_video` | no |
 //! | Your own raw PCM or I420 frames | `Media::external_audio` / `external_video` | no |
 //! | Microphone, camera, screen | `Media::microphone` / `camera` / `screen` | no |
-//! | Recording to `.ogg` `.opus` `.pcm` `.raw` `.mkv` `.webm` | `Media::record_audio` / `record_video` | no |
-//! | Anything else: mp3, mp4, URLs, other codecs, recording to `.mp3` | `Calls::play`, `Media::audio` / `video` / `av` | yes |
+//! | Recording to `.ogg` `.opus` `.wav` `.flac` `.m4a` `.mkv` `.webm` `.mp4` `.pcm` | `Media::record_audio` / `record_video` | no |
+//! | Recording to anything else, like `.mp3` | the same calls | yes |
 //!
-//! `play_passthrough` and the `*_passthrough` builders look inside the file
-//! and take the direct route when they can. Seeking always uses ffmpeg.
+//! Quality comes from [`AudioQuality`] and [`VideoQuality`] presets, and
+//! [`Media::file`] gives full control over a [`Source`].
 //!
 //! # Controls
 //!
@@ -95,8 +93,6 @@ mod error;
 mod media;
 mod p2p;
 mod signaling;
-mod sniff;
-mod stream;
 
 use std::time::Instant;
 
@@ -108,18 +104,15 @@ pub use e2e::{
     ConferenceInvite, ConferenceState, ConferenceTarget,
 };
 pub use error::TgCallsError;
-pub use media::{
-    auto_media, auto_media_at, auto_media_at_probed, auto_media_probed, probe_duration, Media,
-};
+pub use media::{AudioQuality, Media, Resolved, Source, VideoQuality};
 pub use p2p::{P2PCall, P2PCallState, P2PEvent};
 pub use signaling::{parse_conference_link, send_p2p_signaling};
-pub use stream::{AudioQuality, MediaStream, VideoQuality};
 
 pub use ntgcalls::{
-    AudioDescription, AuthParams, CallType, Codec, ConnectionMode, DeviceInfo, DhConfig, Format,
-    FrameData, MediaDescription, MediaDevices, MediaSegmentPartStatus, MediaSource, MediaState,
-    NTgCalls, RTCServer, SsrcGroup, StreamDevice, StreamMode, StreamStatus, StreamType,
-    VideoDescription,
+    AudioDescription, AudioInfo, AuthParams, CallType, Codec, ConnectionMode, DeviceInfo, DhConfig,
+    Format, FrameData, MediaDescription, MediaDevices, MediaInfo, MediaSegmentPartStatus,
+    MediaSource, MediaState, NTgCalls, RTCServer, SsrcGroup, StreamDevice, StreamMode,
+    StreamStatus, StreamType, VideoDescription, VideoInfo,
 };
 
 /// Round-trip time to the native ntgcalls layer, in milliseconds. A basic

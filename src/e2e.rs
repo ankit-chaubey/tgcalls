@@ -27,7 +27,7 @@
 //! real Tokio context, so it's the only place doing the actual
 //! RPC-then-ntg-call work, one step at a time.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use ferogram::middleware::{BoxFuture, Middleware, Next};
@@ -123,6 +123,16 @@ pub enum ConferenceEvent {
     /// registered as middleware ([`ConferenceCalls`]) or fed by hand with
     /// [`ConferenceCall::apply_encrypted_message`].
     Message { from_user_id: i64, data: Vec<u8> },
+    /// Who holds the conference key now, as ntgcalls sees the chain. A
+    /// participant missing here cannot decrypt your media yet.
+    KeyHolders(Vec<i64>),
+    /// Participants that left but were still in the key chain; they were
+    /// removed from it automatically.
+    StaleRemoved(Vec<i64>),
+    /// The key chain failed and the conference was joined again, keeping
+    /// your sources. Happens automatically, or from
+    /// [`ConferenceCall::rejoin`].
+    Rejoined,
 }
 
 /// What to do when starting a [`ConferenceCall`].
@@ -298,6 +308,14 @@ enum Command {
     OutboundBlock(Vec<u8>),
     SubchainRequest(SubchainRequest),
     RequestParticipants,
+    E2eFailure,
+    E2eParticipants(Vec<i64>),
+    Rejoin(Reply<()>),
+    Remove {
+        user_ids: Vec<i64>,
+        only_left: bool,
+        reply: Reply<()>,
+    },
     EmojisUpdated(String),
     StreamEnded(StreamType, StreamDevice),
     Frames {
@@ -423,6 +441,18 @@ impl ConferenceCall {
                     let tx = actor_tx.clone();
                     ntg.on_request_participants(move |_chat_id, _req| {
                         let _ = tx.send(Command::RequestParticipants);
+                    });
+                }
+                {
+                    let tx = actor_tx.clone();
+                    ntg.on_e2e_failure(move |_chat_id| {
+                        let _ = tx.send(Command::E2eFailure);
+                    });
+                }
+                {
+                    let tx = actor_tx.clone();
+                    ntg.on_e2e_participants(move |_chat_id, participants| {
+                        let _ = tx.send(Command::E2eParticipants(participants));
                     });
                 }
                 {
@@ -828,6 +858,73 @@ impl ConferenceCall {
                                 }
                             }
                         }
+                        Command::E2eFailure => {
+                            if let Some(call) = active_call.clone() {
+                                let ctx = StartCtx {
+                                    client: &client,
+                                    ntg_id,
+                                    chat_id,
+                                    connect_slot: &connect_slot,
+                                };
+                                match rejoin_conference(&ctx, &mut ntg, call, &current, !has_video)
+                                    .await
+                                {
+                                    Ok(()) => handler(ConferenceEvent::Rejoined),
+                                    Err(e) => warn!("tgcalls: conference rejoin failed: {}", e),
+                                }
+                            }
+                        }
+                        Command::Rejoin(reply) => {
+                            let result = match active_call.clone() {
+                                Some(call) => {
+                                    let ctx = StartCtx {
+                                        client: &client,
+                                        ntg_id,
+                                        chat_id,
+                                        connect_slot: &connect_slot,
+                                    };
+                                    let result = rejoin_conference(
+                                        &ctx, &mut ntg, call, &current, !has_video,
+                                    )
+                                    .await;
+                                    if result.is_ok() {
+                                        handler(ConferenceEvent::Rejoined);
+                                    }
+                                    result
+                                }
+                                None => Err(TgCallsError::NotJoined),
+                            };
+                            let _ = reply.send(result);
+                        }
+                        Command::E2eParticipants(holders) => {
+                            if let Some(call) = &active_call {
+                                match remove_stale(&client, &mut ntg, ntg_id, call, &holders).await
+                                {
+                                    Ok(stale) if !stale.is_empty() => {
+                                        handler(ConferenceEvent::StaleRemoved(stale));
+                                    }
+                                    Ok(_) => {}
+                                    Err(e) => warn!("tgcalls: stale cleanup failed: {}", e),
+                                }
+                            }
+                            handler(ConferenceEvent::KeyHolders(holders));
+                        }
+                        Command::Remove {
+                            user_ids,
+                            only_left,
+                            reply,
+                        } => {
+                            let result = match &active_call {
+                                Some(call) => {
+                                    remove_participants(
+                                        &client, &mut ntg, ntg_id, call, user_ids, only_left,
+                                    )
+                                    .await
+                                }
+                                None => Err(TgCallsError::NotJoined),
+                            };
+                            let _ = reply.send(result);
+                        }
                         Command::EmojisUpdated(emoji) => {
                             handler(ConferenceEvent::FingerprintUpdated(emoji));
                         }
@@ -1166,6 +1263,25 @@ impl ConferenceCall {
         });
     }
 
+    /// Joins the conference again and restores your sources. This already
+    /// happens automatically when the key chain fails
+    /// ([`ConferenceEvent::Rejoined`]); call it yourself to recover from
+    /// anything else that left the call silent.
+    pub async fn rejoin(&self) -> Result<(), TgCallsError> {
+        self.ask(Command::Rejoin).await
+    }
+
+    /// Removes participants from the conference. `only_left` removes just
+    /// those who already left; otherwise they are kicked.
+    pub async fn remove(&self, user_ids: Vec<i64>, only_left: bool) -> Result<(), TgCallsError> {
+        self.ask(|reply| Command::Remove {
+            user_ids,
+            only_left,
+            reply,
+        })
+        .await
+    }
+
     pub fn chat_id(&self) -> i64 {
         self.chat_id
     }
@@ -1383,6 +1499,85 @@ async fn join_conference(
             .await;
     }
     Ok((call, transport, None))
+}
+
+/// Joins `call` again after the key chain failed, and puts `media` back.
+async fn rejoin_conference(
+    ctx: &StartCtx<'_>,
+    ntg: &mut NTgCalls,
+    call: tl::enums::InputGroupCall,
+    media: &MediaDescription,
+    video_stopped: bool,
+) -> Result<(), TgCallsError> {
+    let last_block = signaling::get_conference_chain_blocks(ctx.client, call.clone(), 0, -1, 1)
+        .await?
+        .and_then(|cb| cb.blocks.into_iter().next_back());
+    let params = ntg
+        .rejoin_conference(ctx.ntg_id, last_block.as_deref())
+        .await?;
+    let public_key = public_key_array(&params.public_key)?;
+
+    let (tx, rx) = oneshot::channel();
+    *ctx.connect_slot.lock().unwrap() = Some(tx);
+    let (_, transport, _) = join_conference(
+        ctx.client,
+        ntg,
+        ctx.ntg_id,
+        call,
+        &params,
+        video_stopped,
+        public_key,
+    )
+    .await?;
+    ntg.connect(ctx.ntg_id, &transport, false).await?;
+    rx.await.expect("connection callback never fired")?;
+    ntg.set_stream_sources(ctx.ntg_id, StreamMode::Capture, media)
+        .await?;
+    Ok(())
+}
+
+/// Removes `user_ids` from the key chain and from the call.
+async fn remove_participants(
+    client: &ferogram::Client,
+    ntg: &mut NTgCalls,
+    ntg_id: i64,
+    call: &tl::enums::InputGroupCall,
+    user_ids: Vec<i64>,
+    only_left: bool,
+) -> Result<(), TgCallsError> {
+    let block = ntg.create_remove_block(ntg_id, &user_ids).await?;
+    signaling::delete_conference_participants(client, call.clone(), user_ids, block, only_left)
+        .await
+}
+
+/// Drops key holders that are no longer in the call, which would otherwise
+/// keep the chain waiting for them. Returns who was removed.
+async fn remove_stale(
+    client: &ferogram::Client,
+    ntg: &mut NTgCalls,
+    ntg_id: i64,
+    call: &tl::enums::InputGroupCall,
+    holders: &[i64],
+) -> Result<Vec<i64>, TgCallsError> {
+    if holders.is_empty() {
+        return Ok(Vec::new());
+    }
+    let me = signaling::get_self_user_id(client).await?;
+    let present: HashSet<i64> = signaling::get_participants(client, call.clone())
+        .await?
+        .iter()
+        .filter_map(|p| peer_user_id(&p.peer))
+        .chain([me])
+        .collect();
+    let stale: Vec<i64> = holders
+        .iter()
+        .copied()
+        .filter(|id| !present.contains(id))
+        .collect();
+    if !stale.is_empty() {
+        remove_participants(client, ntg, ntg_id, call, stale.clone(), true).await?;
+    }
+    Ok(stale)
 }
 
 /// Chat-keyed manager on top of [`ConferenceCall`] - the `Calls` equivalent
@@ -1699,6 +1894,21 @@ impl ConferenceCalls {
         chat_id: i64,
     ) -> Result<Vec<tl::types::GroupCallParticipant>, TgCallsError> {
         self.get(chat_id).await?.get_participants().await
+    }
+
+    /// See [`ConferenceCall::rejoin`].
+    pub async fn rejoin(&self, chat_id: i64) -> Result<(), TgCallsError> {
+        self.get(chat_id).await?.rejoin().await
+    }
+
+    /// See [`ConferenceCall::remove`].
+    pub async fn remove(
+        &self,
+        chat_id: i64,
+        user_ids: Vec<i64>,
+        only_left: bool,
+    ) -> Result<(), TgCallsError> {
+        self.get(chat_id).await?.remove(user_ids, only_left).await
     }
 
     /// Chats with a tracked conference.

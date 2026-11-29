@@ -34,12 +34,12 @@ Add `tgcalls` to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-tgcalls = "=0.4.0-beta3"
+tgcalls = "=0.4.0-beta4"
 ```
 
 Before using `tgcalls`, make sure you have:
 
-- **FFmpeg** available on your `PATH` to read and convert media. Not needed for media that is already encoded and goes in directly (`Media::audio_ogg`, `Media::video_matroska`, raw PCM, or your own frames via `send_external_frame`).
+- **FFmpeg** on your `PATH`, only for URLs, codecs ntgcalls can't read, seeking, and recording to formats like `.mp3`. Local files in common formats are read by ntgcalls itself.
 
 On Debian/Ubuntu:
 
@@ -76,17 +76,7 @@ let calls = Calls::new(client);
 calls.play(chat_id, "song.mp3").await?;
 ```
 
-Behind the scenes, **TgCalls** handles everything required to get your media into the call. It creates or joins the group call, establishes the media connection, negotiates with Telegram, and streams your audio or video through FFmpeg. All you need to provide is the client, the chat, and the media you want to play.
-
-To pick a quality, build a `MediaStream`. Audio presets set the Opus bitrate, video presets set the size and frame rate:
-
-```rust
-let stream = MediaStream::new("movie.mkv")
-    .audio_quality(AudioQuality::High)
-    .video_quality(VideoQuality::Hd720)
-    .passthrough(true);
-calls.play_stream(chat_id, stream).await?;
-```
+Behind the scenes, **TgCalls** handles everything required to get your media into the call. It creates or joins the group call, establishes the media connection, negotiates with Telegram, and streams your audio or video. All you need to provide is the client, the chat, and the media you want to play.
 
 To leave the call:
 
@@ -102,7 +92,7 @@ cargo run --example group_audio_call -- -1001234567890 /path/to/song.mp3
 
 Direct, one-on-one calls work the same way in spirit, ring someone, exchange keys, stream, though the setup underneath is a little more involved since P2P calls are end-to-end encrypted and need a live signaling loop while connecting. The `p2p_audio_call` example walks through it end to end.
 
-Video and screen share follow the same pattern, `Media::video`, `Media::av`, and `Media::screen` build the right ffmpeg pipeline for you. The `examples/` folder has a short, working file for each of these, that's genuinely the fastest way to see how it all fits together.
+Video and screen share follow the same pattern, `Media::video`, `Media::av`, and `Media::screen` set it up for you. The `examples/` folder has a short, working file for each of these, that's genuinely the fastest way to see how it all fits together.
 
 ## Credits
 

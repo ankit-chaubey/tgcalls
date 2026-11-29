@@ -25,11 +25,8 @@ use ntgcalls::{
 };
 use tokio::sync::{mpsc, oneshot};
 
-use crate::media::{
-    auto_media_at_probed, auto_media_passthrough_at_probed, auto_media_passthrough_probed,
-    auto_media_probed,
-};
-use crate::{error::TgCallsError, Call, CallEvent, MediaStream};
+use crate::media::Source;
+use crate::{error::TgCallsError, Call, CallEvent};
 
 type EventHandler = Arc<dyn Fn(i64, CallEvent) + Send + Sync>;
 type FramesHandler = Arc<dyn Fn(i64, StreamMode, StreamDevice, Vec<Frame>) + Send + Sync>;
@@ -87,6 +84,7 @@ enum Command {
     Record(MediaDescription, Reply<()>),
     Leave(Reply<()>),
     Pause(Reply<()>),
+    Rejoin(Reply<()>),
     Resume(Reply<()>),
     Mute(Reply<()>),
     Unmute(Reply<()>),
@@ -204,6 +202,9 @@ impl Worker {
                         }
                         Command::Pause(reply) => {
                             let _ = reply.send(call.pause().await);
+                        }
+                        Command::Rejoin(reply) => {
+                            let _ = reply.send(call.rejoin().await);
                         }
                         Command::Resume(reply) => {
                             let _ = reply.send(call.resume().await);
@@ -457,72 +458,19 @@ impl Calls {
     }
 
     /// Joins and streams `source`, or switches the stream if already joined.
-    /// Starts a new voice chat first if none is active yet. Picks audio-only
-    /// vs audio+video by probing the source. For a custom mix of sources
-    /// (resolution, camera, devices, external frames) use
+    /// Starts a new voice chat first if none is active yet. Takes a path or
+    /// URL, or a [`Source`] for control over quality and routing: the file
+    /// is read by ntgcalls itself when it can, and ffmpeg only runs for what
+    /// it cannot read. For a custom mix (devices, external frames) use
     /// [`Calls::play_media`]; for screen share, camera and mic changes
     /// mid-call use [`Calls::set_screen`], [`Calls::set_video`] and
-    /// [`Calls::set_audio`]. Joining without auto-starting a voice
-    /// chat still needs [`Call`] directly.
-    pub async fn play(&self, chat_id: i64, source: impl Into<String>) -> Result<(), TgCallsError> {
-        let source = source.into();
-        let (media, duration) = auto_media_probed(&source, 1280, 720, 30).await;
-
-        let worker = self.get_or_create(chat_id).await?;
-        worker.send(|r| Command::Play(media, duration, r)).await
-    }
-
-    /// Like [`Calls::play`], but keeps the media encoded end to end
-    /// (passthrough): Opus audio and H.264 / VP8 / VP9 video are forwarded
-    /// as they are, anything else is encoded once by ffmpeg instead of being
-    /// decoded to raw frames and encoded again by ntgcalls. Much lighter on
-    /// the CPU, which is what you want with many calls on one machine. See
-    /// [`crate::Media::audio_passthrough`] for the details and limits.
-    pub async fn play_passthrough(
-        &self,
-        chat_id: i64,
-        source: impl Into<String>,
-    ) -> Result<(), TgCallsError> {
-        let source = source.into();
-        let (media, duration) = auto_media_passthrough_probed(&source, 1280, 720, 30).await;
-
-        let worker = self.get_or_create(chat_id).await?;
-        worker.send(|r| Command::Play(media, duration, r)).await
-    }
-
-    /// [`Calls::seek`] for passthrough media, see [`Calls::play_passthrough`].
-    pub async fn seek_passthrough(
-        &self,
-        chat_id: i64,
-        source: impl Into<String>,
-        offset: Duration,
-    ) -> Result<(), TgCallsError> {
-        let source = source.into();
-        let (media, duration) =
-            auto_media_passthrough_at_probed(&source, offset, 1280, 720, 30).await;
-
+    /// [`Calls::set_audio`].
+    pub async fn play(&self, chat_id: i64, source: impl Into<Source>) -> Result<(), TgCallsError> {
+        let resolved = source.into().resolve().await;
         let worker = self.get_or_create(chat_id).await?;
         worker
-            .send(|r| Command::Seek(media, duration, offset, r))
+            .send(|r| Command::Play(resolved.media, resolved.duration, r))
             .await
-    }
-
-    /// Joins and streams `stream`, or switches to it if already joined.
-    /// Starts a new voice chat first if none is active yet. A stream with a
-    /// start offset goes through the same path as [`Calls::seek`], so
-    /// [`Calls::progress`] counts from that offset.
-    pub async fn play_stream(&self, chat_id: i64, stream: MediaStream) -> Result<(), TgCallsError> {
-        let offset = stream.offset();
-        let (media, duration) = stream.build().await;
-
-        let worker = self.get_or_create(chat_id).await?;
-        if offset.is_zero() {
-            worker.send(|r| Command::Play(media, duration, r)).await
-        } else {
-            worker
-                .send(|r| Command::Seek(media, duration, offset, r))
-                .await
-        }
     }
 
     /// Joins and streams exactly `media`, or switches to it if already
@@ -538,23 +486,19 @@ impl Calls {
         worker.send(|r| Command::Play(media, None, r)).await
     }
 
-    /// Restarts the stream at `offset` into `source` (fast, keyframe-based
-    /// input seeking - not frame-accurate, see the `media` module docs).
-    /// Joins first if not already in the call, same as `play`. Only
-    /// meaningful for a seekable source (a file or a static URL, not a
-    /// live stream).
+    /// Restarts the stream at `offset` into `source`: fast, keyframe-based,
+    /// not frame-accurate, and done by ffmpeg. Joins first if not already in
+    /// the call. Only meaningful for a seekable source, not a live stream.
     pub async fn seek(
         &self,
         chat_id: i64,
-        source: impl Into<String>,
+        source: impl Into<Source>,
         offset: Duration,
     ) -> Result<(), TgCallsError> {
-        let source = source.into();
-        let (media, duration) = auto_media_at_probed(&source, offset, 1280, 720, 30).await;
-
+        let resolved = source.into().seek(offset).resolve().await;
         let worker = self.get_or_create(chat_id).await?;
         worker
-            .send(|r| Command::Seek(media, duration, offset, r))
+            .send(|r| Command::Seek(resolved.media, resolved.duration, offset, r))
             .await
     }
 
@@ -587,6 +531,12 @@ impl Calls {
         let result = worker.send(Command::Leave).await;
         self.active.lock().await.remove(&chat_id);
         result
+    }
+
+    /// Joins `chat_id`'s call again and restores its sources, see
+    /// [`Call::rejoin`].
+    pub async fn rejoin(&self, chat_id: i64) -> Result<(), TgCallsError> {
+        self.get(chat_id).await?.send(Command::Rejoin).await
     }
 
     pub async fn pause(&self, chat_id: i64) -> Result<(), TgCallsError> {

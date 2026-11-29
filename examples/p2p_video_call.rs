@@ -1,5 +1,5 @@
 use anyhow::Result;
-use tgcalls::{Media, P2PCall, StreamMode};
+use tgcalls::{Media, P2PCall, StreamMode, VideoQuality};
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -44,7 +44,7 @@ async fn main() -> Result<()> {
 
     // Set media BEFORE connecting so ntgcalls knows about the video stream
     // during SDP negotiation and sends videoState:"active" from the start.
-    let media = Media::av(&path, &path, width, height, fps);
+    let media = Media::av(&path, VideoQuality::new(width, height, fps));
 
     println!("calling user {}...", user_id);
     let (servers, versions) = call.request(true, &mut stream).await?;

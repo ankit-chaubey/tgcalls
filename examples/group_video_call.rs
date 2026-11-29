@@ -1,4 +1,4 @@
-use tgcalls::{Call, Media};
+use tgcalls::{Call, Media, VideoQuality};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -27,7 +27,8 @@ async fn main() -> anyhow::Result<()> {
     let mut call = Call::new(client, chat_id);
 
     println!("Joining video chat in {}...", chat_id);
-    call.join(Media::video(&path, width, height, fps)).await?;
+    call.join(Media::video(&path, VideoQuality::new(width, height, fps)))
+        .await?;
     println!("Streaming {}x{} @ {}fps: {}", width, height, fps, path);
     println!("Press Ctrl+C to stop.  (RUST_LOG=debug for verbose output)");
 

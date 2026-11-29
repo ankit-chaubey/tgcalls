@@ -8,12 +8,12 @@
 //! works with any of them:
 //!
 //! ```no_run
-//! use tgcalls::{CallControls, Media, TgCallsError};
+//! use tgcalls::{CallControls, Media, TgCallsError, VideoQuality};
 //!
 //! // Works with a group call, a P2P call or a conference.
 //! async fn start_presenting(call: &mut impl CallControls) -> Result<(), TgCallsError> {
 //!     call.unmute().await?;
-//!     call.set_screen(Some(Media::screen(1280, 720, 30))).await
+//!     call.set_screen(Some(Media::screen(VideoQuality::HD_720))).await
 //! }
 //! ```
 //!

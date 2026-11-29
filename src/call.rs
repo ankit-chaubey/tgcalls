@@ -718,6 +718,27 @@ impl Call {
             .await?)
     }
 
+    /// Joins the call again on the same connection slot and restores your
+    /// sources. Use it when the call stopped carrying media but you are
+    /// still in it, for example after the network changed.
+    pub async fn rejoin(&mut self) -> Result<(), TgCallsError> {
+        self.require_joined()?;
+        let call = self.active_call.clone().ok_or(TgCallsError::NotJoined)?;
+        let ntg_id = ntg_chat_id(self.chat_id);
+        let params = self.ntg.rejoin(ntg_id).await?;
+
+        let (tx, rx) = oneshot::channel();
+        *self.connect_slot.lock().unwrap() = Some(tx);
+        let transport = signaling::join_call(&self.client, call, &params).await?;
+        self.ntg.connect(ntg_id, &transport, false).await?;
+        rx.await.expect("connection callback never fired")?;
+
+        self.ntg
+            .set_stream_sources(ntg_id, StreamMode::Capture, &self.media)
+            .await?;
+        self.push_media_state().await
+    }
+
     /// Pauses the outgoing stream (audio and video). Other participants
     /// see your video as paused.
     pub async fn pause(&mut self) -> Result<(), TgCallsError> {

@@ -639,6 +639,28 @@ fn extract_created_call(
     None
 }
 
+/// Removes `user_ids` from a conference with a `block` made by
+/// `NTgCalls::create_remove_block`. `only_left` limits it to participants
+/// that already left; otherwise it kicks them.
+pub async fn delete_conference_participants(
+    client: &Client,
+    call: tl::enums::InputGroupCall,
+    user_ids: Vec<i64>,
+    block: Vec<u8>,
+    only_left: bool,
+) -> Result<(), TgCallsError> {
+    client
+        .invoke(&tl::functions::phone::DeleteConferenceCallParticipants {
+            only_left,
+            kick: !only_left,
+            call,
+            ids: user_ids,
+            block,
+        })
+        .await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
