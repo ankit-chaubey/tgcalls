@@ -9,12 +9,12 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 
-pub(super) type EventHandler = Arc<dyn Fn(i64, CallEvent) + Send + Sync>;
+pub(super) type EventHandler = Arc<dyn Fn(ChatId, CallEvent) + Send + Sync>;
 
 pub(super) type FramesHandler =
-    Arc<dyn Fn(i64, StreamMode, StreamDevice, Vec<Frame>) + Send + Sync>;
+    Arc<dyn Fn(ChatId, StreamMode, StreamDevice, Vec<Frame>) + Send + Sync>;
 
-pub(super) type RemoteSourceHandler = Arc<dyn Fn(i64, RemoteSource) + Send + Sync>;
+pub(super) type RemoteSourceHandler = Arc<dyn Fn(ChatId, RemoteSource) + Send + Sync>;
 
 /// Everything a chat's worker registers on its `Call` when it starts.
 #[derive(Clone, Default)]
@@ -80,15 +80,17 @@ impl Worker {
             rt.block_on(async move {
                 let mut call = Call::new(client, chat_id);
                 if let Some(handler) = handlers.event {
-                    call.on_event(move |event| handler(chat_id, event));
+                    call.on_event(move |event| handler(ChatId::from(chat_id), event));
                 }
                 if let Some(handler) = handlers.frames {
                     call.on_frames(move |_id, mode, device, frames| {
-                        handler(chat_id, mode, device, frames)
+                        handler(ChatId::from(chat_id), mode, device, frames)
                     });
                 }
                 if let Some(handler) = handlers.remote_source {
-                    call.on_remote_source_change(move |_id, source| handler(chat_id, source));
+                    call.on_remote_source_change(move |_id, source| {
+                        handler(ChatId::from(chat_id), source)
+                    });
                 }
 
                 // Tracks the *current* stream's position, since ntgcalls'

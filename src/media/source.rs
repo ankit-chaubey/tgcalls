@@ -4,7 +4,7 @@ use ntgcalls::{AudioDescription, Format, MediaDescription, MediaSource, VideoDes
 
 use super::info::{inspect, AudioTrack, Info, VideoTrack};
 use super::quality::{AudioQuality, VideoQuality};
-use crate::ffmpeg;
+use crate::ffmpeg::{self, Binaries};
 
 const COPYABLE_VIDEO: [&str; 4] = ["h264", "vp8", "vp9", "av1"];
 
@@ -36,8 +36,9 @@ pub struct Source {
     path: String,
     tracks: Tracks,
     route: Route,
-    audio: AudioQuality,
-    video: VideoQuality,
+    audio: Option<AudioQuality>,
+    video: Option<VideoQuality>,
+    binaries: Option<Binaries>,
     offset: Duration,
 }
 
@@ -53,19 +54,38 @@ impl Source {
             path: path.into(),
             tracks: Tracks::All,
             route: Route::Auto,
-            audio: AudioQuality::default(),
-            video: VideoQuality::default(),
+            audio: None,
+            video: None,
+            binaries: None,
             offset: Duration::ZERO,
         }
     }
 
     pub fn audio(mut self, quality: AudioQuality) -> Self {
-        self.audio = quality;
+        self.audio = Some(quality);
         self
     }
 
     pub fn video(mut self, quality: VideoQuality) -> Self {
-        self.video = quality;
+        self.video = Some(quality);
+        self
+    }
+
+    /// Uses these ffmpeg and ffprobe programs instead of the ones on `PATH`.
+    pub fn binaries(mut self, binaries: Binaries) -> Self {
+        self.binaries = Some(binaries);
+        self
+    }
+
+    pub(crate) fn or_defaults(
+        mut self,
+        audio: Option<AudioQuality>,
+        video: Option<VideoQuality>,
+        binaries: &Binaries,
+    ) -> Self {
+        self.audio = self.audio.or(audio);
+        self.video = self.video.or(video);
+        self.binaries.get_or_insert_with(|| binaries.clone());
         self
     }
 
@@ -101,13 +121,18 @@ impl Source {
     /// anything else through ffprobe, which blocks briefly: use
     /// [`Source::resolve`] from async code.
     pub fn build(&self) -> MediaDescription {
-        self.plan(&inspect(&self.path, self.tracks != Tracks::Audio))
+        self.plan(&inspect(
+            &self.path,
+            (self.tracks != Tracks::Audio)
+                .then(|| self.tools().ffprobe.clone())
+                .as_deref(),
+        ))
     }
 
     /// [`Source::build`] off the async runtime, with the duration.
     pub async fn resolve(self) -> Resolved {
         tokio::task::spawn_blocking(move || {
-            let info = inspect(&self.path, true);
+            let info = inspect(&self.path, Some(&self.tools().ffprobe));
             Resolved {
                 media: self.plan(&info),
                 duration: info.duration,
@@ -130,12 +155,17 @@ impl Source {
         }
     }
 
+    fn tools(&self) -> Binaries {
+        self.binaries.clone().unwrap_or_default()
+    }
+
     fn direct(&self) -> bool {
         self.route == Route::Auto && self.offset.is_zero()
     }
 
     fn audio_stream(&self, track: Option<&AudioTrack>) -> AudioDescription {
-        let quality = self.audio;
+        let quality = self.audio.unwrap_or_default();
+        let bin = self.tools().ffmpeg;
         let (media_source, format, input) = match track {
             Some(t) if t.native && self.direct() => {
                 (MediaSource::File, Format::Auto, self.path.clone())
@@ -143,12 +173,12 @@ impl Source {
             Some(t) if t.codec == "opus" && self.route != Route::Decode => (
                 MediaSource::Shell,
                 Format::Ogg,
-                ffmpeg::ogg_copy(&self.path, self.offset),
+                ffmpeg::ogg_copy(&bin, &self.path, self.offset),
             ),
             _ => (
                 MediaSource::Shell,
                 Format::Pcm,
-                ffmpeg::pcm(&self.path, self.offset, quality),
+                ffmpeg::pcm(&bin, &self.path, self.offset, quality),
             ),
         };
         AudioDescription {
@@ -164,7 +194,8 @@ impl Source {
     }
 
     fn video_stream(&self, track: Option<&VideoTrack>) -> VideoDescription {
-        let quality = self.video;
+        let quality = self.video.unwrap_or_default();
+        let bin = self.tools().ffmpeg;
         let encoded = |media_source, format, input| VideoDescription {
             media_source,
             width: quality.width,
@@ -184,7 +215,7 @@ impl Source {
                 encoded(
                     MediaSource::Shell,
                     Format::Matroska,
-                    ffmpeg::matroska_copy(&self.path, self.offset),
+                    ffmpeg::matroska_copy(&bin, &self.path, self.offset),
                 )
             }
             _ => {
@@ -200,7 +231,7 @@ impl Source {
                     width: width as i16,
                     height: height as i16,
                     fps: quality.fps,
-                    input: ffmpeg::i420(&self.path, self.offset, width, height, quality.fps),
+                    input: ffmpeg::i420(&bin, &self.path, self.offset, width, height, quality.fps),
                     keep_open: false,
                     format: Some(Format::I420),
                 }
@@ -224,5 +255,41 @@ impl From<String> for Source {
 impl From<&String> for Source {
     fn from(path: &String) -> Self {
         Self::new(path.as_str())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bins() -> Binaries {
+        Binaries {
+            ffmpeg: "/x/ffmpeg".into(),
+            ffprobe: "/x/ffprobe".into(),
+        }
+    }
+
+    #[test]
+    fn defaults_fill_what_the_source_left_unset() {
+        let media = Source::new("https://x.test/a.mp3")
+            .audio_only()
+            .or_defaults(Some(AudioQuality::VOICE), None, &bins())
+            .plan(&Info::default());
+        let mic = media.microphone.unwrap();
+        assert_eq!(mic.channel_count, 1);
+        assert!(mic.input.starts_with("/x/ffmpeg -v error"));
+    }
+
+    #[test]
+    fn explicit_choices_win_over_defaults() {
+        let media = Source::new("https://x.test/a.mp3")
+            .audio_only()
+            .audio(AudioQuality::STUDIO)
+            .binaries(Binaries::default())
+            .or_defaults(Some(AudioQuality::VOICE), None, &bins())
+            .plan(&Info::default());
+        let mic = media.microphone.unwrap();
+        assert_eq!(mic.channel_count, 2);
+        assert!(mic.input.starts_with("ffmpeg -v error"));
     }
 }

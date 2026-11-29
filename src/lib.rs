@@ -91,20 +91,23 @@ mod controls;
 mod error;
 mod ffmpeg;
 mod group;
+mod id;
 mod media;
 mod mtproto;
 mod p2p;
 
 use std::time::Instant;
 
-pub use calls::{CallStatus, Calls, Progress};
+pub use calls::{CallStatus, Calls, CallsBuilder, Progress};
 pub use conference::{
     incoming_conference_call, migrate_from_p2p, ConferenceCall, ConferenceCalls, ConferenceEvent,
     ConferenceInvite, ConferenceState, ConferenceTarget,
 };
 pub use controls::CallControls;
 pub use error::TgCallsError;
+pub use ffmpeg::Binaries;
 pub use group::{Call, CallEvent, CallState, ParticipantAction};
+pub use id::ChatId;
 pub use media::{AudioQuality, Media, Resolved, Source, VideoQuality};
 pub use mtproto::{parse_conference_link, send_p2p_signaling};
 pub use p2p::{P2PCall, P2PCallState, P2PEvent};

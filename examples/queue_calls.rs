@@ -9,7 +9,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
-use tgcalls::{CallEvent, Calls};
+use tgcalls::{CallEvent, Calls, ChatId};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -38,11 +38,12 @@ async fn main() -> anyhow::Result<()> {
     let calls = Calls::new(client);
 
     // One queue per chat_id - a real bot would key this the same way.
-    let queues: Arc<Mutex<HashMap<i64, VecDeque<String>>>> = Arc::new(Mutex::new(HashMap::new()));
+    let queues: Arc<Mutex<HashMap<ChatId, VecDeque<String>>>> =
+        Arc::new(Mutex::new(HashMap::new()));
     queues
         .lock()
         .unwrap()
-        .insert(chat_id, files.into_iter().collect());
+        .insert(chat_id.into(), files.into_iter().collect());
 
     let calls_for_handler = calls.clone();
     let queues_for_handler = queues.clone();
@@ -68,7 +69,7 @@ async fn main() -> anyhow::Result<()> {
     let first = queues
         .lock()
         .unwrap()
-        .get_mut(&chat_id)
+        .get_mut(&ChatId::from(chat_id))
         .and_then(VecDeque::pop_front)
         .expect("at least one file");
     calls.play(chat_id, first.as_str()).await?;

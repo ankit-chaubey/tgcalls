@@ -18,7 +18,7 @@ impl Media {
             Some(format) => audio_file(path, quality, format),
             None => AudioDescription {
                 media_source: MediaSource::Shell,
-                input: ffmpeg::encode_pcm(&path, quality),
+                input: ffmpeg::encode_pcm(&ffmpeg::Binaries::default().ffmpeg, &path, quality),
                 ..audio_file(String::new(), quality, Format::Pcm)
             },
         };
@@ -58,7 +58,13 @@ fn record_video(path: String, quality: VideoQuality) -> VideoDescription {
             );
             VideoDescription {
                 media_source: MediaSource::Shell,
-                input: ffmpeg::encode_i420(&path, width, height, quality.fps),
+                input: ffmpeg::encode_i420(
+                    &ffmpeg::Binaries::default().ffmpeg,
+                    &path,
+                    width,
+                    height,
+                    quality.fps,
+                ),
                 ..video_file(String::new(), quality, Format::I420)
             }
         }

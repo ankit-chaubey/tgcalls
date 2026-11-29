@@ -29,9 +29,9 @@ pub(crate) struct Info {
 /// Local files are probed by ntgcalls, which also says whether it can play
 /// them without ffmpeg. Anything else, or a file ntgcalls rejects, goes to
 /// ffprobe when `ffprobe` is set.
-pub(crate) fn inspect(path: &str, ffprobe: bool) -> Info {
+pub(crate) fn inspect(path: &str, ffprobe: Option<&str>) -> Info {
     native(path)
-        .or_else(|| ffprobe.then(|| crate::ffmpeg::probe(path)).flatten())
+        .or_else(|| ffprobe.and_then(|bin| crate::ffmpeg::probe(bin, path)))
         .unwrap_or_default()
 }
 
@@ -66,7 +66,7 @@ mod tests {
 
     #[test]
     fn missing_file_has_no_tracks() {
-        let info = inspect("/definitely/not/here.mp3", false);
+        let info = inspect("/definitely/not/here.mp3", None);
         assert!(info.audio.is_none() && info.video.is_none());
     }
 }

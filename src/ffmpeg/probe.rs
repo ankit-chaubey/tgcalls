@@ -5,8 +5,8 @@ use crate::media::info::{duration, AudioTrack, Info, VideoTrack};
 
 const TIMEOUT: Duration = Duration::from_secs(8);
 
-pub(crate) fn probe(path: &str) -> Option<Info> {
-    let child = Command::new("ffprobe")
+pub(crate) fn probe(bin: &str, path: &str) -> Option<Info> {
+    let child = Command::new(bin)
         .args([
             "-v",
             "error",

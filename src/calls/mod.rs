@@ -8,14 +8,16 @@
 //! way around this other than the standard fix for a `Send`-not-`Sync`
 //! resource: give each chat's `Call` a dedicated thread that owns it for
 //! life, and talk to it only through channels. That's what this module is.
-//! [`Calls::with_concurrency_limit`] caps how many of those threads can
+//! [`CallsBuilder::max_concurrent`] caps how many of those threads can
 //! exist at once, for anyone running enough chats that this starts to
 //! matter.
 
+mod builder;
 mod status;
 mod worker;
 
 use crate::media::Source;
+use crate::ChatId;
 use crate::{error::TgCallsError, CallEvent};
 use ferogram::middleware::{BoxFuture, Middleware, Next};
 use ferogram::tl;
@@ -29,6 +31,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::oneshot;
 
+pub use builder::CallsBuilder;
+use builder::Defaults;
 pub use status::*;
 use worker::*;
 
@@ -53,37 +57,42 @@ pub struct Calls {
     active: Arc<tokio::sync::Mutex<HashMap<i64, Worker>>>,
     handlers: Arc<std::sync::Mutex<Handlers>>,
     max_concurrent: Option<usize>,
+    defaults: Defaults,
 }
 
 impl Calls {
     pub fn new(client: ferogram::Client) -> Self {
+        Self::builder(client).build()
+    }
+
+    pub fn builder(client: ferogram::Client) -> CallsBuilder {
+        CallsBuilder::new(client)
+    }
+
+    fn from_parts(
+        client: ferogram::Client,
+        max_concurrent: Option<usize>,
+        defaults: Defaults,
+    ) -> Self {
         Self {
             client,
             active: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
             handlers: Arc::new(std::sync::Mutex::new(Handlers::default())),
-            max_concurrent: None,
+            max_concurrent,
+            defaults,
         }
     }
 
-    /// Same as [`Calls::new`], but caps how many chats can have an active
-    /// worker thread at once. Each tracked chat gets its own OS thread and
-    /// Tokio runtime (see the module docs) - fine at tens or low hundreds
-    /// of concurrent calls, but unbounded growth isn't free at very high
-    /// counts. `play`/`seek`/`record` return
-    /// [`TgCallsError::TooManyConcurrentCalls`] instead of starting a new
-    /// worker once the limit is hit; chats already active are unaffected.
-    pub fn with_concurrency_limit(client: ferogram::Client, max_concurrent: usize) -> Self {
-        Self {
-            max_concurrent: Some(max_concurrent),
-            ..Self::new(client)
-        }
+    fn source(&self, source: impl Into<Source>) -> Source {
+        let d = &self.defaults;
+        source.into().or_defaults(d.audio, d.video, &d.binaries)
     }
 
     /// Registers a handler for [`CallEvent`] across every tracked chat -
     /// stream end, participant changes, unexpected removal, the call
     /// ending. Set before a chat's first `play()`/`record()` - a chat
     /// already joined won't pick up a handler registered after the fact.
-    pub fn on_event(&self, handler: impl Fn(i64, CallEvent) + Send + Sync + 'static) {
+    pub fn on_event(&self, handler: impl Fn(ChatId, CallEvent) + Send + Sync + 'static) {
         self.handlers.lock().unwrap().event = Some(Arc::new(handler));
     }
 
@@ -93,7 +102,7 @@ impl Calls {
     /// `play()`/`record()`. Fires on ntgcalls' native thread - keep it cheap.
     pub fn on_frames(
         &self,
-        handler: impl Fn(i64, StreamMode, StreamDevice, Vec<Frame>) + Send + Sync + 'static,
+        handler: impl Fn(ChatId, StreamMode, StreamDevice, Vec<Frame>) + Send + Sync + 'static,
     ) {
         self.handlers.lock().unwrap().frames = Some(Arc::new(handler));
     }
@@ -102,7 +111,7 @@ impl Calls {
     /// disappearing, from every tracked chat. See [`Calls::on_frames`].
     pub fn on_remote_source_change(
         &self,
-        handler: impl Fn(i64, RemoteSource) + Send + Sync + 'static,
+        handler: impl Fn(ChatId, RemoteSource) + Send + Sync + 'static,
     ) {
         self.handlers.lock().unwrap().remote_source = Some(Arc::new(handler));
     }
@@ -148,8 +157,13 @@ impl Calls {
     /// [`Calls::play_media`]; for screen share, camera and mic changes
     /// mid-call use [`Calls::set_screen`], [`Calls::set_video`] and
     /// [`Calls::set_audio`].
-    pub async fn play(&self, chat_id: i64, source: impl Into<Source>) -> Result<(), TgCallsError> {
-        let resolved = source.into().resolve().await;
+    pub async fn play(
+        &self,
+        chat_id: impl Into<ChatId>,
+        source: impl Into<Source>,
+    ) -> Result<(), TgCallsError> {
+        let chat_id = chat_id.into().get();
+        let resolved = self.source(source).resolve().await;
         let worker = self.get_or_create(chat_id).await?;
         worker
             .send(|r| Command::Play(resolved.media, resolved.duration, r))
@@ -162,9 +176,10 @@ impl Calls {
     /// active yet. Sources left as `None` are removed.
     pub async fn play_media(
         &self,
-        chat_id: i64,
+        chat_id: impl Into<ChatId>,
         media: MediaDescription,
     ) -> Result<(), TgCallsError> {
+        let chat_id = chat_id.into().get();
         let worker = self.get_or_create(chat_id).await?;
         worker.send(|r| Command::Play(media, None, r)).await
     }
@@ -174,11 +189,12 @@ impl Calls {
     /// the call. Only meaningful for a seekable source, not a live stream.
     pub async fn seek(
         &self,
-        chat_id: i64,
+        chat_id: impl Into<ChatId>,
         source: impl Into<Source>,
         offset: Duration,
     ) -> Result<(), TgCallsError> {
-        let resolved = source.into().seek(offset).resolve().await;
+        let chat_id = chat_id.into().get();
+        let resolved = self.source(source).seek(offset).resolve().await;
         let worker = self.get_or_create(chat_id).await?;
         worker
             .send(|r| Command::Seek(resolved.media, resolved.duration, offset, r))
@@ -187,7 +203,12 @@ impl Calls {
 
     /// Records `media` (see `Media::record_audio`/`record_video`/
     /// `record_screen`), joining silently first if not already in the call.
-    pub async fn record(&self, chat_id: i64, media: MediaDescription) -> Result<(), TgCallsError> {
+    pub async fn record(
+        &self,
+        chat_id: impl Into<ChatId>,
+        media: MediaDescription,
+    ) -> Result<(), TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.get_or_create(chat_id)
             .await?
             .send(|r| Command::Record(media, r))
@@ -197,19 +218,22 @@ impl Calls {
     /// How far into the current stream `chat_id` is. `total`/`remaining`
     /// are `None` for sources ffprobe couldn't measure (a live stream, a
     /// device, a recording target).
-    pub async fn progress(&self, chat_id: i64) -> Result<Progress, TgCallsError> {
+    pub async fn progress(&self, chat_id: impl Into<ChatId>) -> Result<Progress, TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.get(chat_id).await?.send(Command::Progress).await
     }
 
     /// A one-call snapshot of `chat_id`'s call: joined state, call type,
     /// connection mode, mute/video-pause flags, and progress - instead of
     /// five separate round trips.
-    pub async fn status(&self, chat_id: i64) -> Result<CallStatus, TgCallsError> {
+    pub async fn status(&self, chat_id: impl Into<ChatId>) -> Result<CallStatus, TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.get(chat_id).await?.send(Command::Status).await
     }
 
     /// Leaves `chat_id`'s call and tears down its worker thread.
-    pub async fn leave(&self, chat_id: i64) -> Result<(), TgCallsError> {
+    pub async fn leave(&self, chat_id: impl Into<ChatId>) -> Result<(), TgCallsError> {
+        let chat_id = chat_id.into().get();
         let worker = self.get(chat_id).await?;
         let result = worker.send(Command::Leave).await;
         self.active.lock().await.remove(&chat_id);
@@ -218,32 +242,38 @@ impl Calls {
 
     /// Joins `chat_id`'s call again and restores its sources, see
     /// [`crate::Call::rejoin`].
-    pub async fn rejoin(&self, chat_id: i64) -> Result<(), TgCallsError> {
+    pub async fn rejoin(&self, chat_id: impl Into<ChatId>) -> Result<(), TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.get(chat_id).await?.send(Command::Rejoin).await
     }
 
-    pub async fn pause(&self, chat_id: i64) -> Result<(), TgCallsError> {
+    pub async fn pause(&self, chat_id: impl Into<ChatId>) -> Result<(), TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.get(chat_id).await?.send(Command::Pause).await
     }
 
-    pub async fn resume(&self, chat_id: i64) -> Result<(), TgCallsError> {
+    pub async fn resume(&self, chat_id: impl Into<ChatId>) -> Result<(), TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.get(chat_id).await?.send(Command::Resume).await
     }
 
-    pub async fn mute(&self, chat_id: i64) -> Result<(), TgCallsError> {
+    pub async fn mute(&self, chat_id: impl Into<ChatId>) -> Result<(), TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.get(chat_id).await?.send(Command::Mute).await
     }
 
-    pub async fn unmute(&self, chat_id: i64) -> Result<(), TgCallsError> {
+    pub async fn unmute(&self, chat_id: impl Into<ChatId>) -> Result<(), TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.get(chat_id).await?.send(Command::Unmute).await
     }
 
     pub async fn set_volume(
         &self,
-        chat_id: i64,
+        chat_id: impl Into<ChatId>,
         user_id: i64,
         volume: i32,
     ) -> Result<(), TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.get(chat_id)
             .await?
             .send(|r| Command::SetVolume(user_id, volume, r))
@@ -254,9 +284,10 @@ impl Calls {
     /// mic or screen. Works at any time while joined.
     pub async fn set_video(
         &self,
-        chat_id: i64,
+        chat_id: impl Into<ChatId>,
         camera: Option<VideoDescription>,
     ) -> Result<(), TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.get(chat_id)
             .await?
             .send(|r| Command::SetVideo(camera, r))
@@ -267,9 +298,10 @@ impl Calls {
     /// while keeping the source, use [`Calls::mute`].
     pub async fn set_audio(
         &self,
-        chat_id: i64,
+        chat_id: impl Into<ChatId>,
         microphone: Option<AudioDescription>,
     ) -> Result<(), TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.get(chat_id)
             .await?
             .send(|r| Command::SetAudio(microphone, r))
@@ -280,9 +312,10 @@ impl Calls {
     /// Incoming messages arrive as [`CallEvent::Message`].
     pub async fn send_message(
         &self,
-        chat_id: i64,
+        chat_id: impl Into<ChatId>,
         text: impl Into<String>,
     ) -> Result<(), TgCallsError> {
+        let chat_id = chat_id.into().get();
         let text = text.into();
         self.get(chat_id)
             .await?
@@ -294,9 +327,10 @@ impl Calls {
     /// sharing (`None`).
     pub async fn set_screen(
         &self,
-        chat_id: i64,
+        chat_id: impl Into<ChatId>,
         screen: Option<VideoDescription>,
     ) -> Result<(), TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.get(chat_id)
             .await?
             .send(|r| Command::SetScreen(screen, r))
@@ -308,10 +342,11 @@ impl Calls {
     /// [`Calls::play_media`] when you want `progress()` and `seek()`.
     pub async fn set_sources(
         &self,
-        chat_id: i64,
+        chat_id: impl Into<ChatId>,
         mode: StreamMode,
         media: &MediaDescription,
     ) -> Result<(), TgCallsError> {
+        let chat_id = chat_id.into().get();
         let media = media.clone();
         self.get(chat_id)
             .await?
@@ -324,11 +359,12 @@ impl Calls {
     /// automatically as participants' video changes.
     pub async fn add_incoming_video(
         &self,
-        chat_id: i64,
+        chat_id: impl Into<ChatId>,
         user_id: i64,
         endpoint: &str,
         ssrc_groups: &[SsrcGroup],
     ) -> Result<u32, TgCallsError> {
+        let chat_id = chat_id.into().get();
         let endpoint = endpoint.to_owned();
         let groups = ssrc_groups.to_vec();
         self.get(chat_id)
@@ -339,9 +375,10 @@ impl Calls {
 
     pub async fn remove_incoming_video(
         &self,
-        chat_id: i64,
+        chat_id: impl Into<ChatId>,
         endpoint: &str,
     ) -> Result<bool, TgCallsError> {
+        let chat_id = chat_id.into().get();
         let endpoint = endpoint.to_owned();
         self.get(chat_id)
             .await?
@@ -353,9 +390,10 @@ impl Calls {
     /// whole session. [`Calls::progress`] is the per-track version.
     pub async fn played_seconds(
         &self,
-        chat_id: i64,
+        chat_id: impl Into<ChatId>,
         mode: StreamMode,
     ) -> Result<u64, TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.get(chat_id)
             .await?
             .send(|r| Command::PlayedSeconds(mode, r))
@@ -363,17 +401,26 @@ impl Calls {
     }
 
     /// CPU used by `chat_id`'s native call stack, as a fraction of one core.
-    pub async fn cpu_usage(&self, chat_id: i64) -> Result<f64, TgCallsError> {
+    pub async fn cpu_usage(&self, chat_id: impl Into<ChatId>) -> Result<f64, TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.get(chat_id).await?.send(Command::CpuUsage).await
     }
 
     /// Current mute / pause / camera / screen flags for `chat_id`.
-    pub async fn media_state(&self, chat_id: i64) -> Result<MediaState, TgCallsError> {
+    pub async fn media_state(
+        &self,
+        chat_id: impl Into<ChatId>,
+    ) -> Result<MediaState, TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.get(chat_id).await?.send(Command::MediaState).await
     }
 
     /// What `chat_id` is currently capturing (mic, camera, screen).
-    pub async fn current_media(&self, chat_id: i64) -> Result<MediaDescription, TgCallsError> {
+    pub async fn current_media(
+        &self,
+        chat_id: impl Into<ChatId>,
+    ) -> Result<MediaDescription, TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.get(chat_id).await?.send(Command::CurrentMedia).await
     }
 
@@ -382,11 +429,12 @@ impl Calls {
     /// `Media::external_audio`).
     pub async fn send_external_frame(
         &self,
-        chat_id: i64,
+        chat_id: impl Into<ChatId>,
         device: StreamDevice,
         frame: &[u8],
         frame_data: &FrameData,
     ) -> Result<(), TgCallsError> {
+        let chat_id = chat_id.into().get();
         let data = frame.to_vec();
         let frame_data = frame_data.clone();
         self.get(chat_id)
@@ -396,25 +444,37 @@ impl Calls {
     }
 
     /// Chats that currently have a tracked call.
-    pub async fn chats(&self) -> Vec<i64> {
-        self.active.lock().await.keys().copied().collect()
+    pub async fn chats(&self) -> Vec<ChatId> {
+        self.active
+            .lock()
+            .await
+            .keys()
+            .copied()
+            .map(ChatId::from)
+            .collect()
     }
 
     pub async fn get_participants(
         &self,
-        chat_id: i64,
+        chat_id: impl Into<ChatId>,
     ) -> Result<Vec<tl::types::GroupCallParticipant>, TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.get(chat_id)
             .await?
             .send(Command::GetParticipants)
             .await
     }
 
-    pub async fn call_type(&self, chat_id: i64) -> Result<CallType, TgCallsError> {
+    pub async fn call_type(&self, chat_id: impl Into<ChatId>) -> Result<CallType, TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.get(chat_id).await?.send(Command::CallType).await
     }
 
-    pub async fn connection_mode(&self, chat_id: i64) -> Result<ConnectionMode, TgCallsError> {
+    pub async fn connection_mode(
+        &self,
+        chat_id: impl Into<ChatId>,
+    ) -> Result<ConnectionMode, TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.get(chat_id).await?.send(Command::ConnectionMode).await
     }
 
@@ -426,7 +486,7 @@ impl Calls {
     /// same state), so tying shutdown to one clone's lifetime would fire at
     /// the wrong time whenever any clone happened to drop first. Call this
     /// once, yourself, from your own shutdown handling (e.g. on Ctrl+C).
-    pub async fn shutdown(&self) -> Vec<(i64, Result<(), TgCallsError>)> {
+    pub async fn shutdown(&self) -> Vec<(ChatId, Result<(), TgCallsError>)> {
         let chat_ids: Vec<i64> = self.active.lock().await.keys().copied().collect();
 
         let mut tasks = tokio::task::JoinSet::new();
@@ -434,7 +494,7 @@ impl Calls {
             let calls = self.clone();
             tasks.spawn(async move {
                 let result = calls.leave(chat_id).await;
-                (chat_id, result)
+                (ChatId::from(chat_id), result)
             });
         }
 
@@ -447,7 +507,8 @@ impl Calls {
         results
     }
 
-    pub async fn is_joined(&self, chat_id: i64) -> bool {
+    pub async fn is_joined(&self, chat_id: impl Into<ChatId>) -> bool {
+        let chat_id = chat_id.into().get();
         let Some(worker) = self.active.lock().await.get(&chat_id).cloned() else {
             return false;
         };
