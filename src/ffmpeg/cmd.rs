@@ -1,14 +1,14 @@
 use std::path::Path;
 use std::time::Duration;
 
-use super::quality::AudioQuality;
+use crate::media::AudioQuality;
 
 const RECONNECT: &str =
     "-reconnect 1 -reconnect_at_eof 1 -reconnect_streamed 1 -reconnect_delay_max 2";
 
 /// ntgcalls runs these through a real shell, so a path must never be able to
 /// close its quotes.
-pub(super) fn quote(value: &str) -> String {
+pub(crate) fn quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', r"'\''"))
 }
 
@@ -24,7 +24,7 @@ fn input(path: &str, offset: Duration) -> String {
     parts.join(" ")
 }
 
-pub(super) fn pcm(path: &str, offset: Duration, quality: AudioQuality) -> String {
+pub(crate) fn pcm(path: &str, offset: Duration, quality: AudioQuality) -> String {
     format!(
         "ffmpeg -v error {} -vn -f s16le -ar {} -ac {} pipe:1",
         input(path, offset),
@@ -33,28 +33,28 @@ pub(super) fn pcm(path: &str, offset: Duration, quality: AudioQuality) -> String
     )
 }
 
-pub(super) fn i420(path: &str, offset: Duration, width: u32, height: u32, fps: u8) -> String {
+pub(crate) fn i420(path: &str, offset: Duration, width: u32, height: u32, fps: u8) -> String {
     format!(
         "ffmpeg -v error {} -an -f rawvideo -pix_fmt yuv420p -vf scale={width}:{height},fps={fps} pipe:1",
         input(path, offset)
     )
 }
 
-pub(super) fn ogg_copy(path: &str, offset: Duration) -> String {
+pub(crate) fn ogg_copy(path: &str, offset: Duration) -> String {
     format!(
         "ffmpeg -v error {} -vn -c:a copy -f ogg pipe:1",
         input(path, offset)
     )
 }
 
-pub(super) fn matroska_copy(path: &str, offset: Duration) -> String {
+pub(crate) fn matroska_copy(path: &str, offset: Duration) -> String {
     format!(
         "ffmpeg -v error {} -an -c:v copy -f matroska -live 1 pipe:1",
         input(path, offset)
     )
 }
 
-pub(super) fn encode_pcm(path: &str, quality: AudioQuality) -> String {
+pub(crate) fn encode_pcm(path: &str, quality: AudioQuality) -> String {
     format!(
         "ffmpeg -v error -f s16le -ar {} -ac {} -i pipe:0 -y {}",
         quality.sample_rate,
@@ -63,7 +63,7 @@ pub(super) fn encode_pcm(path: &str, quality: AudioQuality) -> String {
     )
 }
 
-pub(super) fn encode_i420(path: &str, width: u32, height: u32, fps: u8) -> String {
+pub(crate) fn encode_i420(path: &str, width: u32, height: u32, fps: u8) -> String {
     format!(
         "ffmpeg -v error -f rawvideo -pix_fmt yuv420p -s {width}x{height} -r {fps} -i pipe:0 -y {}",
         quote(path)

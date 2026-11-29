@@ -1,31 +1,19 @@
+mod events;
+mod util;
+
 use ntgcalls::{
     AudioDescription, CallType, ConnectionInfo, ConnectionMode, ConnectionState, DhConfig,
     MediaDescription, MediaState, NTgCalls, RTCServer, StreamMode, VideoDescription,
 };
+
+use crate::error::TgCallsError;
+use crate::group::no_media;
+use crate::mtproto;
 use tokio::sync::mpsc;
 use tracing::{debug, info, warn};
 
-use crate::call::no_media;
-use crate::error::TgCallsError;
-use crate::signaling;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum P2PCallState {
-    Idle,
-    Requesting,
-    Exchanging,
-    Connecting,
-    Connected,
-    Ended,
-}
-
-/// The call ended after `connect()` had already succeeded - the other side
-/// hung up, missed it, or declined. `request()`/`accept()` handle discards
-/// *during* setup themselves (as an `Err`); this is only for a live call.
-#[derive(Debug, Clone)]
-pub enum P2PEvent {
-    Discarded(Option<ferogram::tl::enums::PhoneCallDiscardReason>),
-}
+pub use events::*;
+use util::*;
 
 pub struct P2PCall {
     client: ferogram::Client,
@@ -69,7 +57,7 @@ impl P2PCall {
         }
         self.state = P2PCallState::Requesting;
 
-        let dh = signaling::get_dh_config(&self.client).await?;
+        let dh = mtproto::get_dh_config(&self.client).await?;
         let dh_config = DhConfig {
             g: dh.g,
             p: dh.p.clone(),
@@ -87,23 +75,17 @@ impl P2PCall {
             g_a_hash_bytes.len()
         );
 
-        let access_hash = signaling::get_user_access_hash(&self.client, self.user_id).await?;
+        let access_hash = mtproto::get_user_access_hash(&self.client, self.user_id).await?;
 
-        let result = self
-            .client
-            .invoke(&ferogram::tl::functions::phone::RequestCall {
-                video,
-                user_id: ferogram::tl::enums::InputUser::InputUser(
-                    ferogram::tl::types::InputUser {
-                        user_id: self.user_id,
-                        access_hash,
-                    },
-                ),
-                random_id: rand_i32(),
-                g_a_hash: g_a_hash_bytes,
-                protocol: signaling::build_protocol()?,
-            })
-            .await?;
+        let result = mtproto::request_call(
+            &self.client,
+            self.user_id,
+            access_hash,
+            video,
+            rand_i32(),
+            g_a_hash_bytes,
+        )
+        .await?;
 
         let ferogram::tl::enums::phone::PhoneCall::PhoneCall(phone_call) = result;
 
@@ -130,15 +112,14 @@ impl P2PCall {
             auth.key_fingerprint
         );
 
-        let confirm_result = self
-            .client
-            .invoke(&ferogram::tl::functions::phone::ConfirmCall {
-                peer: signaling::input_phone_call(call_id, call_access_hash),
-                g_a: auth.g_a_or_b,
-                key_fingerprint: auth.key_fingerprint,
-                protocol: signaling::build_protocol()?,
-            })
-            .await?;
+        let confirm_result = mtproto::confirm_call(
+            &self.client,
+            call_id,
+            call_access_hash,
+            auth.g_a_or_b,
+            auth.key_fingerprint,
+        )
+        .await?;
 
         let servers = match confirm_result {
             ferogram::tl::enums::phone::PhoneCall::PhoneCall(pc) => match pc.phone_call {
@@ -173,7 +154,7 @@ impl P2PCall {
             return Err(TgCallsError::P2PAlreadyActive);
         }
 
-        let dh = signaling::get_dh_config(&self.client).await?;
+        let dh = mtproto::get_dh_config(&self.client).await?;
         let dh_config = DhConfig {
             g: dh.g,
             p: dh.p.clone(),
@@ -187,20 +168,8 @@ impl P2PCall {
             .await?;
         debug!("p2p: accept init_exchange done, g_b {} bytes", g_b.len());
 
-        self.client
-            .invoke(&ferogram::tl::functions::phone::ReceivedCall {
-                peer: signaling::input_phone_call(call.id, call.access_hash),
-            })
-            .await?;
-
-        let result = self
-            .client
-            .invoke(&ferogram::tl::functions::phone::AcceptCall {
-                peer: signaling::input_phone_call(call.id, call.access_hash),
-                g_b,
-                protocol: signaling::build_protocol()?,
-            })
-            .await?;
+        mtproto::received_call(&self.client, call.id, call.access_hash).await?;
+        let result = mtproto::accept_call(&self.client, call.id, call.access_hash, g_b).await?;
 
         self.call_id = Some(call.id);
         self.call_access_hash = Some(call.access_hash);
@@ -293,7 +262,7 @@ impl P2PCall {
     ) -> Result<bool, TgCallsError> {
         let call_id = self.call_id.ok_or(TgCallsError::P2PNotActive)?;
         let call_access_hash = self.call_access_hash.ok_or(TgCallsError::P2PNotActive)?;
-        let peer = signaling::input_phone_call(call_id, call_access_hash);
+        let peer = mtproto::input_phone_call(call_id, call_access_hash);
 
         let client_clone = self.client.clone();
         let (out_err_tx, mut out_err_rx) = mpsc::channel::<TgCallsError>(4);
@@ -303,7 +272,7 @@ impl P2PCall {
             while let Some(bytes) = out_rx.recv().await {
                 debug!("p2p: sending {} signaling bytes to Telegram", bytes.len());
                 if let Err(e) =
-                    signaling::send_p2p_signaling(&client_clone, peer.clone(), &bytes).await
+                    mtproto::send_p2p_signaling(&client_clone, peer.clone(), &bytes).await
                 {
                     let _ = out_err_tx.try_send(e);
                     break;
@@ -588,13 +557,9 @@ impl P2PCall {
             warn!("p2p: stop error (ignored): {}", e);
         }
         if let (Some(id), Some(hash)) = (self.call_id, self.call_access_hash) {
-            if let Err(e) = signaling::discard_call(
-                &self.client,
-                signaling::input_phone_call(id, hash),
-                0,
-                false,
-            )
-            .await
+            if let Err(e) =
+                mtproto::discard_call(&self.client, mtproto::input_phone_call(id, hash), 0, false)
+                    .await
             {
                 warn!("p2p: discard_call error (ignored): {}", e);
             }
@@ -743,7 +708,7 @@ impl P2PCall {
     pub fn call_peer(&self) -> Option<ferogram::tl::enums::InputPhoneCall> {
         let call_id = self.call_id?;
         let call_access_hash = self.call_access_hash?;
-        Some(signaling::input_phone_call(call_id, call_access_hash))
+        Some(mtproto::input_phone_call(call_id, call_access_hash))
     }
 }
 
@@ -763,65 +728,4 @@ impl Drop for P2PCall {
             }
         }
     }
-}
-
-fn connections_to_rtc(connections: &[ferogram::tl::enums::PhoneConnection]) -> Vec<RTCServer> {
-    connections
-        .iter()
-        .map(|c| match c {
-            ferogram::tl::enums::PhoneConnection::Webrtc(w) => {
-                let ipv6 = if w.ipv6.is_empty() {
-                    w.ip.clone()
-                } else {
-                    w.ipv6.clone()
-                };
-                RTCServer {
-                    id: w.id as u64,
-                    ipv4: w.ip.clone(),
-                    ipv6,
-                    username: w.username.clone(),
-                    password: w.password.clone(),
-                    port: w.port as u16,
-                    turn: w.turn,
-                    stun: w.stun,
-                    tcp: false,
-                    peer_tag: vec![],
-                }
-            }
-            ferogram::tl::enums::PhoneConnection::PhoneConnection(c) => {
-                let ipv6 = if c.ipv6.is_empty() {
-                    c.ip.clone()
-                } else {
-                    c.ipv6.clone()
-                };
-                RTCServer {
-                    id: c.id as u64,
-                    ipv4: c.ip.clone(),
-                    ipv6,
-                    username: String::new(),
-                    password: String::new(),
-                    port: c.port as u16,
-                    turn: false,
-                    stun: false,
-                    tcp: c.tcp,
-                    peer_tag: c.peer_tag.clone(),
-                }
-            }
-        })
-        .collect()
-}
-
-fn extract_versions(protocol: &ferogram::tl::enums::PhoneCallProtocol) -> Vec<String> {
-    match protocol {
-        ferogram::tl::enums::PhoneCallProtocol::PhoneCallProtocol(p) => p.library_versions.clone(),
-    }
-}
-
-fn rand_i32() -> i32 {
-    use std::collections::hash_map::DefaultHasher;
-    use std::hash::{Hash, Hasher};
-    use std::time::SystemTime;
-    let mut h = DefaultHasher::new();
-    SystemTime::now().hash(&mut h);
-    h.finish() as i32
 }

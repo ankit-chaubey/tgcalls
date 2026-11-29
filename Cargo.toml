@@ -94,8 +94,8 @@ path = "examples/media_calls.rs"
 
 [dependencies]
 ferogram     = "0.6.7"
-ntgcalls     = "=4.0.0-beta04"
-ntgcalls-sys = "=4.0.0-beta04"
+ntgcalls     = "=4.0.0-beta03"
+ntgcalls-sys = "=4.0.0-beta03"
 tokio        = { version = "1.23.1", features = ["full"] }
 thiserror    = "2"
 tracing      = "0.1"

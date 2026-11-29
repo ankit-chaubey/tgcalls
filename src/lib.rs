@@ -85,28 +85,29 @@
 //!   tells you if you've dropped to relay mode so you can react to it
 //!   yourself.
 
-mod call;
 mod calls;
+mod conference;
 mod controls;
-mod e2e;
 mod error;
+mod ffmpeg;
+mod group;
 mod media;
+mod mtproto;
 mod p2p;
-mod signaling;
 
 use std::time::Instant;
 
-pub use call::{Call, CallEvent, CallState, ParticipantAction};
 pub use calls::{CallStatus, Calls, Progress};
-pub use controls::CallControls;
-pub use e2e::{
+pub use conference::{
     incoming_conference_call, migrate_from_p2p, ConferenceCall, ConferenceCalls, ConferenceEvent,
     ConferenceInvite, ConferenceState, ConferenceTarget,
 };
+pub use controls::CallControls;
 pub use error::TgCallsError;
+pub use group::{Call, CallEvent, CallState, ParticipantAction};
 pub use media::{AudioQuality, Media, Resolved, Source, VideoQuality};
+pub use mtproto::{parse_conference_link, send_p2p_signaling};
 pub use p2p::{P2PCall, P2PCallState, P2PEvent};
-pub use signaling::{parse_conference_link, send_p2p_signaling};
 
 pub use ntgcalls::{
     AudioDescription, AudioInfo, AuthParams, CallType, Codec, ConnectionMode, DeviceInfo, DhConfig,

@@ -2,9 +2,9 @@ use std::time::Duration;
 
 use ntgcalls::{AudioDescription, Format, MediaDescription, MediaSource, VideoDescription};
 
-use super::ffmpeg;
 use super::info::{inspect, AudioTrack, Info, VideoTrack};
 use super::quality::{AudioQuality, VideoQuality};
+use crate::ffmpeg;
 
 const COPYABLE_VIDEO: [&str; 4] = ["h264", "vp8", "vp9", "av1"];
 

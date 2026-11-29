@@ -1,100 +1,30 @@
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+mod events;
+mod participants;
 
+use std::collections::HashMap;
+
+use crate::{error::TgCallsError, mtproto, mtproto::MediaStateSync};
 use ferogram::tl;
 use ntgcalls::{
     AudioDescription, CallType, ConnectionInfo, ConnectionMode, ConnectionState, FrameData,
     MediaDescription, MediaSegmentPartStatus, MediaState, NTgCalls, SsrcGroup, StreamDevice,
-    StreamMode, StreamType, VideoDescription,
+    StreamMode, VideoDescription,
 };
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 use tracing::{debug, info, warn};
 
-use crate::{error::TgCallsError, signaling, signaling::MediaStateSync};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CallState {
-    Idle,
-    Joining,
-    Joined,
-    Leaving,
-}
+pub use events::*;
+pub(crate) use participants::*;
 
 /// Filled by `join()` right before `connect()`, drained by the
 /// `on_connection_change` callback once the state leaves `Connecting`.
 type ConnectSlot = Arc<Mutex<Option<oneshot::Sender<Result<(), ntgcalls::Error>>>>>;
 
 const JOIN_MAX_RETRIES: u32 = 3;
+
 const JOIN_RETRY_BASE_DELAY: Duration = Duration::from_millis(500);
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ParticipantAction {
-    Joined,
-    Left,
-    Updated,
-}
-
-/// Everything a client might want to react to about this call, beyond the
-/// return values of `Call`'s own methods.
-#[derive(Debug, Clone)]
-pub enum CallEvent {
-    /// A stream (or a recording target) reached EOF.
-    StreamEnded(StreamType, StreamDevice),
-    /// A participant joined, left, or changed state (mute, video, etc).
-    ParticipantUpdate {
-        user_id: i64,
-        action: ParticipantAction,
-        is_self: bool,
-    },
-    /// You were removed from (or otherwise left) the call without calling
-    /// `leave()` yourself. `Call`'s state is already reset to `Idle` by
-    /// the time this fires.
-    Left,
-    /// The voice chat was ended for everyone.
-    Ended,
-    /// Your own mute / pause / camera / screen state changed, whether from
-    /// a method on this `Call` or from the stream itself. Already pushed to
-    /// Telegram by the time this fires.
-    MediaStateChanged(MediaState),
-    /// A text message was posted in the call's live chat. Messages you send
-    /// yourself with [`Call::send_message`] come back here too, with
-    /// `is_self: true`.
-    Message {
-        /// Telegram's id for the message, unique within the call.
-        id: i32,
-        /// Sender, when it is a user (not a channel or chat posting as itself).
-        from_user_id: Option<i64>,
-        /// Unix timestamp.
-        date: i32,
-        text: String,
-        from_admin: bool,
-    },
-}
-
-type EventHandler = Arc<dyn Fn(CallEvent) + Send + Sync>;
-
-fn participant_action(p: &tl::types::GroupCallParticipant) -> ParticipantAction {
-    if p.just_joined {
-        ParticipantAction::Joined
-    } else if p.left {
-        ParticipantAction::Left
-    } else {
-        ParticipantAction::Updated
-    }
-}
-
-#[derive(Default, Clone)]
-struct VideoSubs {
-    camera_endpoint: Option<String>,
-    presentation_endpoint: Option<String>,
-}
-
-#[derive(Clone, Copy)]
-enum VideoKind {
-    Camera,
-    Presentation,
-}
 
 pub struct Call {
     client: ferogram::Client,
@@ -137,38 +67,6 @@ fn is_transient(err: &TgCallsError) -> bool {
         || msg.contains("-500")
         || msg.contains("INTERNAL")
         || msg.contains("CONNECTION")
-}
-
-pub(crate) fn peer_user_id(peer: &tl::enums::Peer) -> Option<i64> {
-    match peer {
-        tl::enums::Peer::User(u) => Some(u.user_id),
-        _ => None,
-    }
-}
-
-/// Pulls `(endpoint, ssrc_groups)` out of a participant's camera or
-/// presentation field, or `None` if absent/paused.
-fn extract_video(
-    v: &Option<tl::enums::GroupCallParticipantVideo>,
-) -> Option<(String, Vec<SsrcGroup>)> {
-    let tl::enums::GroupCallParticipantVideo::GroupCallParticipantVideo(v) = v.as_ref()?;
-    if v.paused {
-        return None;
-    }
-    Some((v.endpoint.clone(), to_ssrc_groups(&v.source_groups)))
-}
-
-fn to_ssrc_groups(groups: &[tl::enums::GroupCallParticipantVideoSourceGroup]) -> Vec<SsrcGroup> {
-    groups
-        .iter()
-        .map(|g| {
-            let tl::enums::GroupCallParticipantVideoSourceGroup::GroupCallParticipantVideoSourceGroup(g) = g;
-            SsrcGroup {
-                semantics: g.semantics.clone(),
-                ssrcs: g.sources.iter().map(|&s| s as u32).collect(),
-            }
-        })
-        .collect()
 }
 
 // Telegram supergroup IDs come in as -100xxxxxxxxxx; strip the -100 prefix
@@ -279,7 +177,7 @@ impl Call {
     }
 
     /// Registers a callback for when a remote participant's video source
-    /// appears or disappears. See the note on [`Call::on_frames`].
+    /// appears or disappears. See the note on [`crate::Call::on_frames`].
     pub fn on_remote_source_change(
         &mut self,
         callback: impl Fn(i64, ntgcalls::RemoteSource) + Send + Sync + 'static,
@@ -343,9 +241,9 @@ impl Call {
         self.state = CallState::Joining;
 
         let call = if auto_start {
-            signaling::resolve_or_create_call(&self.client, self.chat_id).await?
+            mtproto::resolve_or_create_call(&self.client, self.chat_id).await?
         } else {
-            signaling::resolve_call(&self.client, self.chat_id).await?
+            mtproto::resolve_call(&self.client, self.chat_id).await?
         };
         let ntg_id = ntg_chat_id(self.chat_id);
 
@@ -359,7 +257,7 @@ impl Call {
         let (tx, rx) = oneshot::channel();
         *self.connect_slot.lock().unwrap() = Some(tx);
 
-        let transport_json = signaling::join_call(&self.client, call.clone(), &params_json).await?;
+        let transport_json = mtproto::join_call(&self.client, call.clone(), &params_json).await?;
         debug!(
             "tgcalls: transport received ({} bytes): {}",
             transport_json.len(),
@@ -412,7 +310,7 @@ impl Call {
         }
 
         let leave_result = match self.active_call.take() {
-            Some(call) => signaling::leave_call(&self.client, call, 0).await,
+            Some(call) => mtproto::leave_call(&self.client, call, 0).await,
             None => Ok(()),
         };
 
@@ -450,7 +348,7 @@ impl Call {
             .as_ref()
             .ok_or(TgCallsError::NotJoined)?
             .clone();
-        let transport_json = signaling::join_presentation(&self.client, call, &params_json).await?;
+        let transport_json = mtproto::join_presentation(&self.client, call, &params_json).await?;
         debug!(
             "tgcalls: presentation transport received ({} bytes)",
             transport_json.len()
@@ -469,7 +367,7 @@ impl Call {
         {
             let _ = self.ntg.stop_presentation(ntg_id).await;
             if let Some(call) = self.active_call.clone() {
-                let _ = signaling::leave_presentation(&self.client, call).await;
+                let _ = mtproto::leave_presentation(&self.client, call).await;
             }
             return Err(e.into());
         }
@@ -500,7 +398,7 @@ impl Call {
             .as_ref()
             .ok_or(TgCallsError::NotJoined)?
             .clone();
-        let leave_result = signaling::leave_presentation(&self.client, call).await;
+        let leave_result = mtproto::leave_presentation(&self.client, call).await;
 
         // Same reasoning as leave(): the ntg-level stop already happened
         // above, so don't leave presentation_active stuck true on a
@@ -593,8 +491,8 @@ impl Call {
     /// camera, screen) or played back (`StreamMode::Playback`: where
     /// incoming audio / video goes, e.g. a recording target) in one call.
     /// Anything missing from `media` is removed. For changing one source
-    /// and keeping the rest, use [`Call::set_audio`], [`Call::set_video`]
-    /// or [`Call::set_screen`].
+    /// and keeping the rest, use [`crate::Call::set_audio`], [`crate::Call::set_video`]
+    /// or [`crate::Call::set_screen`].
     pub async fn set_sources(
         &mut self,
         stream_mode: StreamMode,
@@ -628,7 +526,7 @@ impl Call {
     }
 
     /// Sets, swaps or removes the outgoing audio source. To silence the
-    /// mic while keeping the source, use [`Call::mute`] instead.
+    /// mic while keeping the source, use [`crate::Call::mute`] instead.
     pub async fn set_audio(
         &mut self,
         microphone: Option<AudioDescription>,
@@ -729,7 +627,7 @@ impl Call {
 
         let (tx, rx) = oneshot::channel();
         *self.connect_slot.lock().unwrap() = Some(tx);
-        let transport = signaling::join_call(&self.client, call, &params).await?;
+        let transport = mtproto::join_call(&self.client, call, &params).await?;
         self.ntg.connect(ntg_id, &transport, false).await?;
         rx.await.expect("connection callback never fired")?;
 
@@ -785,8 +683,8 @@ impl Call {
             .as_ref()
             .ok_or(TgCallsError::NotJoined)?
             .clone();
-        let access_hash = signaling::get_user_access_hash(&self.client, user_id).await?;
-        signaling::set_volume(&self.client, call, user_id, access_hash, volume).await
+        let access_hash = mtproto::get_user_access_hash(&self.client, user_id).await?;
+        mtproto::set_volume(&self.client, call, user_id, access_hash, volume).await
     }
 
     /// Fetches every current participant in the group call (paginated
@@ -800,7 +698,7 @@ impl Call {
             .as_ref()
             .ok_or(TgCallsError::NotJoined)?
             .clone();
-        signaling::get_participants(&self.client, call).await
+        mtproto::get_participants(&self.client, call).await
     }
 
     /// The voice chat was discarded for everyone - `discarded_id` is the
@@ -932,25 +830,7 @@ impl Call {
     pub async fn send_message(&mut self, text: impl Into<String>) -> Result<(), TgCallsError> {
         self.require_joined()?;
         let call = self.active_call.clone().ok_or(TgCallsError::NotJoined)?;
-        let random_id = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos() as i64)
-            .unwrap_or(0);
-        self.client
-            .invoke(&tl::functions::phone::SendGroupCallMessage {
-                call,
-                random_id,
-                message: tl::enums::TextWithEntities::TextWithEntities(
-                    tl::types::TextWithEntities {
-                        text: text.into(),
-                        entities: Vec::new(),
-                    },
-                ),
-                allow_paid_stars: None,
-                send_as: None,
-            })
-            .await?;
-        Ok(())
+        mtproto::send_group_call_message(&self.client, call, text.into()).await
     }
 
     /// Turns an `UpdateGroupCallMessage` into a [`CallEvent::Message`] if it

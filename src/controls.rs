@@ -34,7 +34,7 @@
 //! ntgcalls; `set_audio` fills `microphone` and `set_video` fills `camera`.
 //!
 //! The futures it returns are not `Send`: `ntgcalls::NTgCalls` isn't `Sync`
-//! (see the top of `calls.rs`), so a `Call` or `P2PCall` has to stay on one
+//! (see the top of `calls`), so a `Call` or `P2PCall` has to stay on one
 //! thread anyway. Await them where the call lives, or use [`Calls`](crate::Calls)
 //! / [`ConferenceCalls`](crate::ConferenceCalls), which own a thread per chat
 //! and are `Send`.
