@@ -29,9 +29,9 @@
 //! | A local audio or video file ntgcalls can read | `Calls::play`, `Media::audio` / `video` / `av` / `file` | no |
 //! | A URL, a codec ntgcalls cannot read, or a seek | the same calls | yes, copying the stream when it is already Opus, H.264, VP8, VP9 or AV1 |
 //! | Raw PCM or I420 file | `Media::pcm` / `i420` | no |
-//! | Your own Opus packets or encoded frames | `Media::external_opus_audio` / `external_encoded_video` | no |
-//! | Your own raw PCM or I420 frames | `Media::external_audio` / `external_video` | no |
-//! | Microphone, camera, screen | `Media::microphone` / `camera` / `screen` | no |
+//! | Your own Opus packets or encoded frames | `Media::external().opus_audio(..)` / `.encoded_video(..)` | no |
+//! | Your own raw PCM or I420 frames | `Media::external().audio(..)` / `.video(..)` | no |
+//! | Microphone, camera, screen | `Media::device().mic(..)` / `.camera(..)` / `.screen(..)` | no |
 //! | Recording to `.ogg` `.opus` `.wav` `.flac` `.m4a` `.mkv` `.webm` `.mp4` `.pcm` | `Media::record_audio` / `record_video` | no |
 //! | Recording to anything else, like `.mp3` | the same calls | yes |
 //!
@@ -73,7 +73,7 @@
 //! Use `mute()` to silence the mic and keep the source. `set_audio(None)`
 //! removes the source entirely.
 //!
-//! For group calls, [`CallEvent::MediaStateChanged`] fires on every change,
+//! For group calls, [`GroupEvent::MediaStateChanged`] fires on every change,
 //! including ones caused by the stream itself. Conferences have the
 //! matching [`ConferenceEvent::MediaStateChanged`]. P2P state is sent to the
 //! other side by ntgcalls directly.
@@ -106,9 +106,12 @@ pub use conference::{
 pub use controls::CallControls;
 pub use error::TgCallsError;
 pub use ffmpeg::Binaries;
-pub use group::{Call, CallEvent, CallState, ParticipantAction};
+pub use group::{Call, CallState, GroupEvent, ParticipantAction};
 pub use id::ChatId;
-pub use media::{AudioQuality, Media, Resolved, Source, VideoQuality};
+pub use media::{AudioQuality, Devices, External, Media, Resolved, Source, VideoQuality};
+
+#[deprecated(note = "renamed to GroupEvent")]
+pub type CallEvent = GroupEvent;
 pub use mtproto::{parse_conference_link, send_p2p_signaling};
 pub use p2p::{P2PCall, P2PCallState, P2PEvent};
 

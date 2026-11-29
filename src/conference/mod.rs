@@ -30,8 +30,10 @@
 mod actor;
 mod chain;
 mod events;
+mod info;
 mod join;
 mod manager;
+mod streams;
 mod target;
 
 use crate::error::TgCallsError;

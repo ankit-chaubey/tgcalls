@@ -27,7 +27,7 @@ async fn main() -> Result<()> {
     println!("joined group call.");
 
     let screen = Media::screen(VideoQuality::HD_720);
-    call.set_screen(Some(screen)).await?;
+    call.set_screen(screen.into_screen()).await?;
     println!("presentation started. Press Enter to stop.");
 
     let mut input = String::new();

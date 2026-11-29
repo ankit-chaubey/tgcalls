@@ -12,7 +12,7 @@
 use std::io::BufRead;
 
 use ferogram::filters::Dispatcher;
-use tgcalls::{CallEvent, Calls};
+use tgcalls::{Calls, GroupEvent};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -38,7 +38,7 @@ async fn main() -> anyhow::Result<()> {
     let calls = Calls::new(client);
 
     calls.on_event(|chat, event| match event {
-        CallEvent::Message {
+        GroupEvent::Message {
             from_user_id,
             text,
             from_admin,

@@ -11,7 +11,7 @@ impl Media {
     /// ntgcalls writes `.ogg` `.opus` `.mkv` `.webm` `.mp4` `.m4a` `.wav`
     /// `.flac` by itself, and `.pcm` `.raw` as raw s16le. Any other
     /// extension, like `.mp3`, is encoded by ffmpeg.
-    pub fn record_audio(path: impl Into<String>) -> MediaDescription {
+    pub fn record_audio(path: impl Into<String>) -> Self {
         let path = path.into();
         let quality = AudioQuality::HIGH;
         let microphone = match sink(&path, &["pcm", "raw"], Format::Pcm, |i| i.audio.is_some()) {
@@ -22,29 +22,29 @@ impl Media {
                 ..audio_file(String::new(), quality, Format::Pcm)
             },
         };
-        MediaDescription {
+        Self(MediaDescription {
             microphone: Some(microphone),
             ..empty()
-        }
+        })
     }
 
     /// Records the call's incoming camera video. Use with
     /// `StreamMode::Playback`. ntgcalls writes `.mkv` `.webm` `.mp4` by
     /// itself and `.yuv` `.i420` as raw I420; other extensions go through
     /// ffmpeg.
-    pub fn record_video(path: impl Into<String>, quality: VideoQuality) -> MediaDescription {
-        MediaDescription {
+    pub fn record_video(path: impl Into<String>, quality: VideoQuality) -> Self {
+        Self(MediaDescription {
             camera: Some(record_video(path.into(), quality)),
             ..empty()
-        }
+        })
     }
 
     /// [`Media::record_video`] for an incoming screen share.
-    pub fn record_screen(path: impl Into<String>, quality: VideoQuality) -> MediaDescription {
-        MediaDescription {
+    pub fn record_screen(path: impl Into<String>, quality: VideoQuality) -> Self {
+        Self(MediaDescription {
             screen: Some(record_video(path.into(), quality)),
             ..empty()
-        }
+        })
     }
 }
 

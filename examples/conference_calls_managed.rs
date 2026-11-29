@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use ferogram::filters::Dispatcher;
-use tgcalls::{incoming_conference_call, ConferenceCalls, ConferenceEvent, Media, StreamMode};
+use tgcalls::{incoming_conference_call, Calls, ConferenceEvent, Media, StreamMode};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -46,7 +46,8 @@ async fn main() -> anyhow::Result<()> {
     let (joined_tx, mut joined_rx) = tokio::sync::mpsc::channel::<()>(1);
     let already_signaled = Arc::new(AtomicBool::new(false));
 
-    let conferences = ConferenceCalls::new(client);
+    let calls = Calls::new(client);
+    let conferences = calls.conference().clone();
     conferences.on_event({
         let already_signaled = already_signaled.clone();
         let joined_tx = joined_tx.clone();
@@ -73,7 +74,7 @@ async fn main() -> anyhow::Result<()> {
     // `incoming_conference_call` just tells you one exists, it's still up
     // to you whether to join.
     let mut dp = Dispatcher::new();
-    dp.middleware(conferences.clone());
+    dp.middleware(calls.clone());
     let dispatch = tokio::spawn(async move {
         while let Some(upd) = stream.next().await {
             if let Some(invite) = incoming_conference_call(&upd) {

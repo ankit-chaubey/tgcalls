@@ -239,17 +239,15 @@ fn raw_files_and_external_sources_say_what_they_are() {
     let yuv = Media::i420("v.yuv", VideoQuality::SD_360);
     assert_eq!(cam(&yuv).format, Some(Format::I420));
 
-    assert_eq!(Media::external_audio(48_000, 1).format, Some(Format::Pcm));
-    assert_eq!(Media::external_opus_audio(2).format, Some(Format::Ogg));
-    assert_eq!(
-        Media::external_video(640, 360, 30).format,
-        Some(Format::I420)
-    );
-    assert_eq!(
-        Media::external_encoded_video(640, 360, 30).format,
-        Some(Format::Matroska)
-    );
-    assert!(Media::external_audio(48_000, 1).keep_open);
+    let pcm = Media::external().audio(48_000, 1).build();
+    assert_eq!(mic(&pcm).format, Some(Format::Pcm));
+    assert!(mic(&pcm).keep_open);
+    let opus = Media::external().opus_audio(2).build();
+    assert_eq!(mic(&opus).format, Some(Format::Ogg));
+    let raw = Media::external().video(640, 360, 30).build();
+    assert_eq!(cam(&raw).format, Some(Format::I420));
+    let encoded = Media::external().encoded_video(640, 360, 30).build();
+    assert_eq!(cam(&encoded).format, Some(Format::Matroska));
 }
 
 #[test]
@@ -287,9 +285,9 @@ fn recordings_pick_the_writer_from_the_extension() {
 
 #[test]
 fn max_delay_and_bitrate_apply() {
-    let media = Media::with_max_delay(Media::record_audio("r.ogg"), 2500);
+    let media = Media::record_audio("r.ogg").max_delay(2500);
     assert_eq!(mic(&media).max_delay_ms, Some(2500));
-    let media = Media::with_audio_bitrate(Media::pcm("a.pcm", AudioQuality::HIGH), 96_000);
+    let media = Media::pcm("a.pcm", AudioQuality::HIGH).bitrate(96_000);
     assert_eq!(mic(&media).bitrate, Some(96_000));
 }
 
@@ -344,8 +342,8 @@ async fn native_ntgcalls_accepts_every_route() {
 
     let both = Media::av(&mkv, VideoQuality::SD_360);
     let direct = MediaDescription {
-        microphone: Media::audio(&flac).microphone,
-        ..both
+        microphone: Media::audio(&flac).into_microphone(),
+        ..both.into_raw()
     };
     let seeked = Media::file(&mkv).seek(Duration::from_millis(200)).build();
     let decoded = Media::file(&mkv).decode().build();
@@ -356,12 +354,10 @@ async fn native_ntgcalls_accepts_every_route() {
         assert!(!ntg.get_state(79).await.unwrap().video_stopped);
     }
 
-    let external = MediaDescription {
-        microphone: Some(Media::external_opus_audio(2)),
-        speaker: None,
-        camera: Some(Media::external_encoded_video(320, 240, 15)),
-        screen: None,
-    };
+    let external = Media::external()
+        .opus_audio(2)
+        .encoded_video(320, 240, 15)
+        .build();
     ntg.set_stream_sources(79, StreamMode::Capture, &external)
         .await
         .unwrap();

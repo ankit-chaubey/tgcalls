@@ -954,8 +954,7 @@ impl ConferenceCall {
     }
 
     /// Pushes one raw frame into a source configured with
-    /// `MediaSource::External` (see `Media::external_video` and
-    /// `Media::external_audio`).
+    /// `MediaSource::External` (see [`crate::Media::external`]).
     pub async fn send_external_frame(
         &self,
         device: StreamDevice,

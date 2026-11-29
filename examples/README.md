@@ -137,7 +137,7 @@ Prints every message posted in the voice chat's live chat, and sends whatever yo
 cargo run --example call_messages -- -1001234567890 /path/to/song.mp3
 ```
 
-> Messages are only delivered if `Calls` is registered as middleware on a `Dispatcher`. The example already does this. If you build your own userbot or client and never see `CallEvent::Message`, that's the first thing to check.
+> Messages are only delivered if `Calls` is registered as middleware on a `Dispatcher`. The example already does this. If you build your own userbot or client and never see `GroupEvent::Message`, that's the first thing to check.
 
 This is for regular voice chats. Conference calls use encrypted messages instead, see [`conference_messages`](#conference_messagesrs).
 
@@ -147,7 +147,7 @@ This is for regular voice chats. Conference calls use encrypted messages instead
 
 ### `queue_calls.rs`
 
-Plays several files back to back in one chat. tgcalls has no queue type and doesn't need one: a queue is a list plus "when this ends, play the next", and `CallEvent::StreamEnded` is that signal. The example is the whole pattern, so you can copy it and change it.
+Plays several files back to back in one chat. tgcalls has no queue type and doesn't need one: a queue is a list plus "when this ends, play the next", and `GroupEvent::StreamEnded` is that signal. The example is the whole pattern, so you can copy it and change it.
 
 ```
 cargo run --example queue_calls -- -1001234567890 one.mp3 two.mp3 three.mp3

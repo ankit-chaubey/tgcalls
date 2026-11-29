@@ -5,26 +5,9 @@ use ntgcalls::{
 use super::*;
 
 impl Media {
-    /// Raw PCM frames you feed with `send_external_frame`.
-    pub fn external_audio(sample_rate: u32, channels: u8) -> AudioDescription {
-        external_audio(sample_rate, channels, Format::Pcm)
-    }
-
-    /// Opus packets you feed with `send_external_frame`, framed with
-    /// [`Media::opus_frame`].
-    pub fn external_opus_audio(channels: u8) -> AudioDescription {
-        external_audio(48_000, channels, Format::Ogg)
-    }
-
-    /// Raw I420 frames you feed with `send_external_frame`.
-    pub fn external_video(width: i16, height: i16, fps: u8) -> VideoDescription {
-        external_video(width, height, fps, Format::I420)
-    }
-
-    /// Encoded H.264, VP8, VP9 or AV1 frames you feed with
-    /// `send_external_frame`, framed with [`Media::video_frame`].
-    pub fn external_encoded_video(width: i16, height: i16, fps: u8) -> VideoDescription {
-        external_video(width, height, fps, Format::Matroska)
+    /// Streams you feed yourself with `send_external_frame`.
+    pub fn external() -> External {
+        External(Media(empty()))
     }
 
     pub fn opus_frame() -> FrameData {
@@ -35,6 +18,51 @@ impl Media {
     /// cannot start decoding.
     pub fn video_frame(codec: Codec, keyframe: bool, width: u16, height: u16) -> FrameData {
         frame(codec, keyframe, width, height)
+    }
+}
+
+/// Builder for external streams. Start with [`Media::external`].
+pub struct External(Media);
+
+impl External {
+    /// Raw PCM frames.
+    pub fn audio(mut self, sample_rate: u32, channels: u8) -> Self {
+        self.0 .0.microphone = Some(external_audio(sample_rate, channels, Format::Pcm));
+        self
+    }
+
+    /// Opus packets, framed with [`Media::opus_frame`].
+    pub fn opus_audio(mut self, channels: u8) -> Self {
+        self.0 .0.microphone = Some(external_audio(48_000, channels, Format::Ogg));
+        self
+    }
+
+    /// Raw I420 frames.
+    pub fn video(mut self, width: i16, height: i16, fps: u8) -> Self {
+        self.0 .0.camera = Some(external_video(width, height, fps, Format::I420));
+        self
+    }
+
+    /// Encoded H.264, VP8, VP9 or AV1 frames, framed with [`Media::video_frame`].
+    pub fn encoded_video(mut self, width: i16, height: i16, fps: u8) -> Self {
+        self.0 .0.camera = Some(external_video(width, height, fps, Format::Matroska));
+        self
+    }
+
+    /// The same raw I420 frames as a screen share.
+    pub fn screen(mut self, width: i16, height: i16, fps: u8) -> Self {
+        self.0 .0.screen = Some(external_video(width, height, fps, Format::I420));
+        self
+    }
+
+    pub fn build(self) -> Media {
+        self.0
+    }
+}
+
+impl From<External> for Media {
+    fn from(external: External) -> Self {
+        external.0
     }
 }
 

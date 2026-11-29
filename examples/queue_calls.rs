@@ -2,14 +2,14 @@
 //
 // tgcalls has no Queue type, and doesn't need one - a queue is just a
 // Vec<String> plus "when this one ends, play the next", and we already
-// have the signal for "ended": CallEvent::StreamEnded. This example is
+// have the signal for "ended": GroupEvent::StreamEnded. This example is
 // the whole pattern, not a wrapper around hidden crate functionality.
 //
 // usage: queue_calls <chat_id> <file> [<file> ...]
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
-use tgcalls::{CallEvent, Calls, ChatId};
+use tgcalls::{Calls, ChatId, GroupEvent};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -48,7 +48,7 @@ async fn main() -> anyhow::Result<()> {
     let calls_for_handler = calls.clone();
     let queues_for_handler = queues.clone();
     calls.on_event(move |chat_id, event| {
-        if !matches!(event, CallEvent::StreamEnded(..)) {
+        if !matches!(event, GroupEvent::StreamEnded(..)) {
             return;
         }
         let next = queues_for_handler

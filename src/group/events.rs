@@ -19,7 +19,7 @@ pub enum ParticipantAction {
 /// Everything a client might want to react to about this call, beyond the
 /// return values of `Call`'s own methods.
 #[derive(Debug, Clone)]
-pub enum CallEvent {
+pub enum GroupEvent {
     /// A stream (or a recording target) reached EOF.
     StreamEnded(StreamType, StreamDevice),
     /// A participant joined, left, or changed state (mute, video, etc).
@@ -53,4 +53,4 @@ pub enum CallEvent {
     },
 }
 
-pub(super) type EventHandler = Arc<dyn Fn(CallEvent) + Send + Sync>;
+pub(super) type EventHandler = Arc<dyn Fn(GroupEvent) + Send + Sync>;

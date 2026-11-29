@@ -6,7 +6,7 @@
 // like .mp3, is encoded by ffmpeg.
 //
 // usage: recording_calls <chat_id> <output> <seconds>
-use tgcalls::{CallEvent, Calls, Media};
+use tgcalls::{Calls, GroupEvent, Media};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -40,7 +40,7 @@ async fn main() -> anyhow::Result<()> {
     // (there's no "end" to incoming call audio), but StreamEnded still
     // fires if the recording pipe itself dies unexpectedly - worth logging.
     calls.on_event(|chat_id, event| {
-        if let CallEvent::StreamEnded(..) = event {
+        if let GroupEvent::StreamEnded(..) = event {
             eprintln!("warning: recording pipe for {chat_id} ended unexpectedly");
         }
     });

@@ -12,7 +12,7 @@ pub enum ConferenceState {
 #[derive(Debug, Clone)]
 pub enum ConferenceEvent {
     /// A stream (or a recording target) reached EOF - same meaning as
-    /// [`crate::CallEvent::StreamEnded`].
+    /// [`crate::GroupEvent::StreamEnded`].
     StreamEnded(StreamType, StreamDevice),
     /// The verification emoji fingerprint changed. Show this to the user
     /// so they can compare it with other participants out of band -
@@ -33,7 +33,7 @@ pub enum ConferenceEvent {
     /// first time this fires. It also updates the camera / mute state
     /// Telegram shows for you, so this works for video too. If the other
     /// side still shows no video, start with a placeholder camera
-    /// (`MediaDescription { camera: Some(Media::external_video(..)), .. }`)
+    /// (`Media::external().video(..)`)
     /// instead: that makes the join itself announce video, and `set_sources` then
     /// swaps in the real source.
     ParticipantsChanged,

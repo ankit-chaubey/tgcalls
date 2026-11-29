@@ -40,7 +40,7 @@ async fn main() -> anyhow::Result<()> {
     calls.on_event(|chat, event| println!("[{chat}] {event:?}"));
 
     // Whole description: bitrate applies to its microphone.
-    let media = Media::with_audio_bitrate(Media::audio(&path), bitrate);
+    let media = Media::audio(&path).bitrate(bitrate);
     calls.play_media(chat_id, media).await?;
     println!("Playing {path} at {bitrate} bps. Type a new bitrate, or quit.");
 
@@ -64,12 +64,10 @@ async fn main() -> anyhow::Result<()> {
         };
         // Swapping the microphone restarts the source from the beginning,
         // with the new bitrate applied.
-        let mic = Media::audio_bitrate(
-            Media::audio(&path)
-                .microphone
-                .expect("audio has a microphone"),
-            bps,
-        );
+        let mic = Media::audio(&path)
+            .bitrate(bps)
+            .into_microphone()
+            .expect("audio has a microphone");
         match calls.set_audio(chat_id, Some(mic)).await {
             Ok(()) => println!("now {bps} bps"),
             Err(e) => println!("error: {e}"),

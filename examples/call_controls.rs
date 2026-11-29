@@ -52,19 +52,22 @@ async fn main() -> anyhow::Result<()> {
             "resume" => calls.resume(chat_id).await,
             "cam on" => {
                 calls
-                    .set_video(chat_id, Media::video(&path, VideoQuality::HD_720).camera)
+                    .set_video(
+                        chat_id,
+                        Media::video(&path, VideoQuality::HD_720).into_camera(),
+                    )
                     .await
             }
             "cam off" => calls.set_video(chat_id, None).await,
             "mic on" => {
                 calls
-                    .set_audio(chat_id, Media::audio(&path).microphone)
+                    .set_audio(chat_id, Media::audio(&path).into_microphone())
                     .await
             }
             "mic off" => calls.set_audio(chat_id, None).await,
             "screen on" => {
                 calls
-                    .set_screen(chat_id, Some(Media::screen(VideoQuality::HD_720)))
+                    .set_screen(chat_id, Media::screen(VideoQuality::HD_720).into_screen())
                     .await
             }
             "screen off" => calls.set_screen(chat_id, None).await,

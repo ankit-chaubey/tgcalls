@@ -5,7 +5,7 @@
 // does the encrypting), so only people currently in the conference can read
 // them. Nothing is streamed here, this is just the chat side of the call.
 //
-// Incoming messages are routed by `ConferenceCalls` when it is registered as
+// Incoming messages are routed by `Calls` when it is registered as
 // middleware, same as chain blocks, so the update stream goes through a
 // Dispatcher. Without that you'd never see `ConferenceEvent::Message`.
 //
@@ -13,7 +13,7 @@
 use std::io::BufRead;
 
 use ferogram::filters::Dispatcher;
-use tgcalls::{ConferenceCalls, ConferenceEvent};
+use tgcalls::{Calls, ConferenceEvent};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -40,7 +40,8 @@ async fn main() -> anyhow::Result<()> {
 
     let mut stream = client.stream_updates();
 
-    let conferences = ConferenceCalls::new(client);
+    let calls = Calls::new(client);
+    let conferences = calls.conference().clone();
     conferences.on_event(|chat, event| match &event {
         ConferenceEvent::Message { from_user_id, data } => match event.message_text() {
             Some(text) => println!("[{chat}] {from_user_id}: {text}"),
@@ -55,7 +56,7 @@ async fn main() -> anyhow::Result<()> {
     });
 
     let mut dp = Dispatcher::new();
-    dp.middleware(conferences.clone());
+    dp.middleware(calls.clone());
     let dispatch = tokio::spawn(async move {
         while let Some(upd) = stream.next().await {
             dp.dispatch(upd).await;

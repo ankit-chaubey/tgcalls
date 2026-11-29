@@ -1,5 +1,5 @@
 use super::*;
-use crate::{error::TgCallsError, Call, CallEvent};
+use crate::{error::TgCallsError, Call, GroupEvent};
 use ferogram::tl;
 use ntgcalls::{
     AudioDescription, CallType, ConnectionMode, Frame, FrameData, MediaDescription, MediaState,
@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 
-pub(super) type EventHandler = Arc<dyn Fn(ChatId, CallEvent) + Send + Sync>;
+pub(super) type EventHandler = Arc<dyn Fn(ChatId, GroupEvent) + Send + Sync>;
 
 pub(super) type FramesHandler =
     Arc<dyn Fn(ChatId, StreamMode, StreamDevice, Vec<Frame>) + Send + Sync>;

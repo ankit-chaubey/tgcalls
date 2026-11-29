@@ -24,10 +24,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use tgcalls::{
-    ConferenceCall, ConferenceEvent, ConferenceTarget, Media, MediaDescription, StreamMode,
-    VideoQuality,
-};
+use tgcalls::{ConferenceCall, ConferenceEvent, ConferenceTarget, Media, StreamMode, VideoQuality};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -99,12 +96,7 @@ async fn main() -> anyhow::Result<()> {
 
     // Placeholder camera: makes the join and the invite signal video, but
     // streams nothing until `play` replaces it below.
-    let placeholder = MediaDescription {
-        microphone: None,
-        speaker: None,
-        camera: Some(Media::external_video(width, height, fps)),
-        screen: None,
-    };
+    let placeholder = Media::external().video(width, height, fps).build();
 
     println!("starting conference and ringing {invitee} as a video call...");
     conference
@@ -112,7 +104,7 @@ async fn main() -> anyhow::Result<()> {
             ConferenceTarget::Create {
                 invite: vec![invitee],
             },
-            Some(placeholder),
+            Some(placeholder.into_raw()),
         )
         .await?;
     println!("conference created, ringing {invitee} - not streaming yet");

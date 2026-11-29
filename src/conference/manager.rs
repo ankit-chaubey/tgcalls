@@ -1,14 +1,17 @@
 use super::*;
 use crate::error::TgCallsError;
+use crate::ChatId;
 use ferogram::middleware::{BoxFuture, Middleware, Next};
 use ferogram::tl;
 use ferogram::Update;
-use ntgcalls::{
-    AudioDescription, CallType, ConnectionMode, FrameData, MediaDescription, MediaState, SsrcGroup,
-    StreamDevice, StreamMode, VideoDescription,
-};
+use ntgcalls::MediaDescription;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+
+/// A [`ConferenceEvent`] handler tagged with which chat it's for -
+/// `ConferenceCalls` covers many chats, unlike a single `ConferenceCall`'s
+/// handler.
+pub(super) type ManagerEventHandler = Arc<dyn Fn(ChatId, ConferenceEvent) + Send + Sync>;
 
 /// Chat-keyed manager on top of [`crate::ConferenceCall`] - the `Calls` equivalent
 /// for conferences. One instance covers every chat your client runs a
@@ -21,52 +24,35 @@ use std::sync::{Arc, Mutex};
 /// ConferenceCall` map and broadcasts routed updates to all of them, each
 /// one self-filtering by call id (see [`crate::ConferenceCall::apply_chain_blocks`]).
 ///
+/// Get it from [`Calls::conference`](crate::Calls::conference); registering
+/// `Calls` as middleware routes the conference updates too.
+///
 /// ```rust,no_run
 /// # use ferogram::filters::Dispatcher;
-/// # use tgcalls::ConferenceCalls;
+/// # use tgcalls::Calls;
 /// # async fn example(client: ferogram::Client) {
-/// let conferences = ConferenceCalls::new(client);
+/// let calls = Calls::new(client);
 /// let mut dp = Dispatcher::new();
-/// dp.middleware(conferences.clone());
+/// dp.middleware(calls.clone());
 ///
-/// conferences.create(-100123456789, vec![987654321], None).await.unwrap();
+/// calls.conference().create(-100123456789, vec![987654321], None).await.unwrap();
 /// # }
 /// ```
-/// A [`ConferenceEvent`] handler tagged with which chat it's for -
-/// `ConferenceCalls` covers many chats, unlike a single `ConferenceCall`'s
-/// handler.
-pub(super) type ManagerEventHandler = Arc<dyn Fn(i64, ConferenceEvent) + Send + Sync>;
-
 #[derive(Clone)]
 pub struct ConferenceCalls {
-    client: ferogram::Client,
-    active: Arc<tokio::sync::Mutex<HashMap<i64, Arc<ConferenceCall>>>>,
-    event_handler: Arc<Mutex<Option<ManagerEventHandler>>>,
-    max_concurrent: Option<usize>,
+    pub(super) client: ferogram::Client,
+    pub(super) active: Arc<tokio::sync::Mutex<HashMap<i64, Arc<ConferenceCall>>>>,
+    pub(super) event_handler: Arc<Mutex<Option<ManagerEventHandler>>>,
+    pub(super) max_concurrent: Option<usize>,
 }
 
 impl ConferenceCalls {
-    pub fn new(client: ferogram::Client) -> Self {
+    pub(crate) fn new(client: ferogram::Client, max_concurrent: Option<usize>) -> Self {
         Self {
             client,
             active: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
             event_handler: Arc::new(Mutex::new(None)),
-            max_concurrent: None,
-        }
-    }
-
-    /// Same as [`crate::ConferenceCalls::new`], but caps how many chats can have
-    /// an active conference at once. Each tracked chat gets its own
-    /// dedicated actor thread (see the module docs) - fine at tens or low
-    /// hundreds of concurrent conferences, but unbounded growth isn't free
-    /// at very high counts. `start`/`create`/`join` return
-    /// [`TgCallsError::TooManyConcurrentCalls`] instead of starting a new
-    /// conference once the limit is hit; chats already active are
-    /// unaffected (same rule as `Calls::with_concurrency_limit`).
-    pub fn with_concurrency_limit(client: ferogram::Client, max_concurrent: usize) -> Self {
-        Self {
-            max_concurrent: Some(max_concurrent),
-            ..Self::new(client)
+            max_concurrent,
         }
     }
 
@@ -74,7 +60,7 @@ impl ConferenceCalls {
     /// chat. Set before a chat's first `create()`/`join()` - a chat
     /// already started won't pick up a handler registered after the fact
     /// (same rule as `Calls::on_event`).
-    pub fn on_event(&self, handler: impl Fn(i64, ConferenceEvent) + Send + Sync + 'static) {
+    pub fn on_event(&self, handler: impl Fn(ChatId, ConferenceEvent) + Send + Sync + 'static) {
         *self.event_handler.lock().unwrap() = Some(Arc::new(handler));
     }
 
@@ -105,7 +91,7 @@ impl ConferenceCalls {
             chat_id,
             move |event| {
                 if let Some(handler) = &handler {
-                    handler(chat_id, event);
+                    handler(ChatId::from(chat_id), event);
                 }
             },
         ));
@@ -131,10 +117,11 @@ impl ConferenceCalls {
     /// to key a slug-joined conference under - that choice is yours.
     pub async fn start(
         &self,
-        chat_id: i64,
+        chat_id: impl Into<ChatId>,
         target: ConferenceTarget,
         media: Option<MediaDescription>,
     ) -> Result<(), TgCallsError> {
+        let chat_id = chat_id.into().get();
         let conference = self.get_or_create(chat_id).await?;
         conference.start(target, media).await
     }
@@ -145,10 +132,11 @@ impl ConferenceCalls {
     /// flag - see `media_has_video`.
     pub async fn create(
         &self,
-        chat_id: i64,
+        chat_id: impl Into<ChatId>,
         invite: Vec<i64>,
         media: Option<MediaDescription>,
     ) -> Result<(), TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.start(chat_id, ConferenceTarget::Create { invite }, media)
             .await
     }
@@ -163,10 +151,11 @@ impl ConferenceCalls {
     /// thing as this.
     pub async fn join(
         &self,
-        chat_id: i64,
+        chat_id: impl Into<ChatId>,
         last_block: Option<Vec<u8>>,
         media: Option<MediaDescription>,
     ) -> Result<(), TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.start(chat_id, ConferenceTarget::Join { last_block }, media)
             .await
     }
@@ -176,209 +165,55 @@ impl ConferenceCalls {
     /// whatever's playing, `Some(v)` overrides it for this invite.
     pub async fn invite(
         &self,
-        chat_id: i64,
+        chat_id: impl Into<ChatId>,
         user_id: i64,
         video: Option<bool>,
     ) -> Result<(), TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.get(chat_id).await?.invite(user_id, video).await
     }
 
-    /// Replaces everything `chat_id`'s conference is capturing or playing
-    /// back. See [`crate::ConferenceCall::set_sources`].
-    pub async fn set_sources(
-        &self,
-        chat_id: i64,
-        mode: StreamMode,
-        media: &MediaDescription,
-    ) -> Result<(), TgCallsError> {
-        self.get(chat_id).await?.set_sources(mode, media).await
-    }
-
-    pub async fn mute(&self, chat_id: i64) -> Result<(), TgCallsError> {
-        self.get(chat_id).await?.mute().await
-    }
-
-    pub async fn unmute(&self, chat_id: i64) -> Result<(), TgCallsError> {
-        self.get(chat_id).await?.unmute().await
-    }
-
-    pub async fn pause(&self, chat_id: i64) -> Result<(), TgCallsError> {
-        self.get(chat_id).await?.pause().await
-    }
-
-    pub async fn resume(&self, chat_id: i64) -> Result<(), TgCallsError> {
-        self.get(chat_id).await?.resume().await
-    }
-
-    pub async fn set_video(
-        &self,
-        chat_id: i64,
-        camera: Option<VideoDescription>,
-    ) -> Result<(), TgCallsError> {
-        self.get(chat_id).await?.set_video(camera).await
-    }
-
-    pub async fn set_audio(
-        &self,
-        chat_id: i64,
-        microphone: Option<AudioDescription>,
-    ) -> Result<(), TgCallsError> {
-        self.get(chat_id).await?.set_audio(microphone).await
-    }
-
-    pub async fn set_screen(
-        &self,
-        chat_id: i64,
-        screen: Option<VideoDescription>,
-    ) -> Result<(), TgCallsError> {
-        self.get(chat_id).await?.set_screen(screen).await
-    }
-
-    pub async fn media_state(&self, chat_id: i64) -> Result<MediaState, TgCallsError> {
-        self.get(chat_id).await?.media_state().await
-    }
-
-    /// What `chat_id`'s conference is currently capturing.
-    pub async fn current_media(&self, chat_id: i64) -> Result<MediaDescription, TgCallsError> {
-        Ok(self.get(chat_id).await?.current_media())
-    }
-
-    /// See [`crate::ConferenceCall::send_external_frame`].
-    pub async fn send_external_frame(
-        &self,
-        chat_id: i64,
-        device: StreamDevice,
-        frame: &[u8],
-        frame_data: &FrameData,
-    ) -> Result<(), TgCallsError> {
-        self.get(chat_id)
-            .await?
-            .send_external_frame(device, frame, frame_data)
-            .await
-    }
-
-    /// See [`crate::ConferenceCall::add_incoming_video`].
-    pub async fn add_incoming_video(
-        &self,
-        chat_id: i64,
-        user_id: i64,
-        endpoint: &str,
-        ssrc_groups: &[SsrcGroup],
-    ) -> Result<u32, TgCallsError> {
-        self.get(chat_id)
-            .await?
-            .add_incoming_video(user_id, endpoint, ssrc_groups)
-            .await
-    }
-
-    pub async fn remove_incoming_video(
-        &self,
-        chat_id: i64,
-        endpoint: &str,
-    ) -> Result<bool, TgCallsError> {
-        self.get(chat_id)
-            .await?
-            .remove_incoming_video(endpoint)
-            .await
-    }
-
-    pub async fn played_seconds(
-        &self,
-        chat_id: i64,
-        mode: StreamMode,
-    ) -> Result<u64, TgCallsError> {
-        self.get(chat_id).await?.played_seconds(mode).await
-    }
-
-    pub async fn call_type(&self, chat_id: i64) -> Result<CallType, TgCallsError> {
-        self.get(chat_id).await?.call_type().await
-    }
-
-    pub async fn connection_mode(&self, chat_id: i64) -> Result<ConnectionMode, TgCallsError> {
-        self.get(chat_id).await?.connection_mode().await
-    }
-
-    pub async fn cpu_usage(&self, chat_id: i64) -> Result<f64, TgCallsError> {
-        self.get(chat_id).await?.cpu_usage().await
-    }
-
-    /// See [`crate::ConferenceCall::set_volume`].
-    pub async fn set_volume(
-        &self,
-        chat_id: i64,
-        user_id: i64,
-        volume: i32,
-    ) -> Result<(), TgCallsError> {
-        self.get(chat_id).await?.set_volume(user_id, volume).await
-    }
-
-    /// See [`crate::ConferenceCall::send_message`].
-    pub async fn send_message(
-        &self,
-        chat_id: i64,
-        text: impl Into<String>,
-    ) -> Result<(), TgCallsError> {
-        self.get(chat_id).await?.send_message(text).await
-    }
-
-    /// See [`crate::ConferenceCall::get_participants`].
-    pub async fn get_participants(
-        &self,
-        chat_id: i64,
-    ) -> Result<Vec<tl::types::GroupCallParticipant>, TgCallsError> {
-        self.get(chat_id).await?.get_participants().await
-    }
-
     /// See [`crate::ConferenceCall::rejoin`].
-    pub async fn rejoin(&self, chat_id: i64) -> Result<(), TgCallsError> {
+    pub async fn rejoin(&self, chat_id: impl Into<ChatId>) -> Result<(), TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.get(chat_id).await?.rejoin().await
     }
 
     /// See [`crate::ConferenceCall::remove`].
     pub async fn remove(
         &self,
-        chat_id: i64,
+        chat_id: impl Into<ChatId>,
         user_ids: Vec<i64>,
         only_left: bool,
     ) -> Result<(), TgCallsError> {
+        let chat_id = chat_id.into().get();
         self.get(chat_id).await?.remove(user_ids, only_left).await
     }
 
     /// Chats with a tracked conference.
-    pub async fn chats(&self) -> Vec<i64> {
-        self.active.lock().await.keys().copied().collect()
+    pub async fn chats(&self) -> Vec<ChatId> {
+        self.active
+            .lock()
+            .await
+            .keys()
+            .copied()
+            .map(ChatId::from)
+            .collect()
     }
 
     /// Leaves `chat_id`'s conference and tears down its worker thread.
-    pub async fn leave(&self, chat_id: i64) -> Result<(), TgCallsError> {
+    pub async fn leave(&self, chat_id: impl Into<ChatId>) -> Result<(), TgCallsError> {
+        let chat_id = chat_id.into().get();
         let conference = self.get(chat_id).await?;
         let result = conference.leave().await;
         self.active.lock().await.remove(&chat_id);
         result
     }
 
-    /// The safety-number-style verification emoji for `chat_id`'s
-    /// conference. See [`crate::ConferenceCall::fingerprint_emojis`].
-    pub async fn fingerprint_emojis(&self, chat_id: i64) -> Result<String, TgCallsError> {
-        self.get(chat_id).await?.fingerprint_emojis().await
-    }
-
-    pub async fn is_joined(&self, chat_id: i64) -> bool {
-        match self.active.lock().await.get(&chat_id) {
-            Some(conference) => conference.is_joined().await,
-            None => false,
-        }
-    }
-
-    /// `chat_id`'s conference invite link. See [`crate::ConferenceCall::invite_link`].
-    pub async fn invite_link(&self, chat_id: i64) -> Option<String> {
-        self.get(chat_id).await.ok()?.invite_link().await
-    }
-
     /// Leaves every tracked chat concurrently and tears down their worker
     /// threads. Not a `Drop` impl for the same reason as `Calls::shutdown` -
     /// call it yourself from your own shutdown handling.
-    pub async fn shutdown(&self) -> Vec<(i64, Result<(), TgCallsError>)> {
+    pub async fn shutdown(&self) -> Vec<(ChatId, Result<(), TgCallsError>)> {
         let chat_ids: Vec<i64> = self.active.lock().await.keys().copied().collect();
 
         let mut tasks = tokio::task::JoinSet::new();
@@ -386,7 +221,7 @@ impl ConferenceCalls {
             let conferences = self.clone();
             tasks.spawn(async move {
                 let result = conferences.leave(chat_id).await;
-                (chat_id, result)
+                (ChatId::from(chat_id), result)
             });
         }
 
@@ -420,7 +255,6 @@ impl ConferenceCalls {
         }
     }
 }
-
 impl Middleware for ConferenceCalls {
     fn call(&self, update: Update, next: Next) -> BoxFuture {
         let conferences = self.clone();

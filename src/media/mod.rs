@@ -8,6 +8,7 @@ mod quality;
 mod record;
 mod source;
 
+use std::ops::{Deref, DerefMut};
 use std::path::Path;
 
 use ntgcalls::{
@@ -18,10 +19,17 @@ use ntgcalls::{
 use crate::error::TgCallsError;
 use crate::ffmpeg;
 
+pub use devices::Devices;
+pub use external::External;
 pub use quality::{AudioQuality, VideoQuality};
 pub use source::{Resolved, Source};
 
-pub struct Media;
+/// A set of streams to play or record: any mix of microphone, speaker, camera
+/// and screen. It reads like ntgcalls' own [`MediaDescription`] (the fields
+/// are reachable through `Deref`), and [`Media::into_raw`] hands that over for
+/// anything this type does not cover.
+#[derive(Clone, Debug)]
+pub struct Media(MediaDescription);
 
 impl Media {
     /// Full control over a file or URL: qualities, tracks, seeking, routing.
@@ -30,35 +38,35 @@ impl Media {
     }
 
     /// The audio of a file or URL.
-    pub fn audio(path: impl Into<String>) -> MediaDescription {
-        Source::new(path).audio_only().build()
+    pub fn audio(path: impl Into<String>) -> Self {
+        Source::new(path).audio_only().build().into()
     }
 
     /// The video of a file or URL, fit into `quality`.
-    pub fn video(path: impl Into<String>, quality: VideoQuality) -> MediaDescription {
-        Source::new(path).video(quality).video_only().build()
+    pub fn video(path: impl Into<String>, quality: VideoQuality) -> Self {
+        Source::new(path).video(quality).video_only().build().into()
     }
 
     /// The audio and video of one file or URL. For separate files, combine
     /// [`Media::audio`] and [`Media::video`].
-    pub fn av(path: impl Into<String>, quality: VideoQuality) -> MediaDescription {
-        Source::new(path).video(quality).build()
+    pub fn av(path: impl Into<String>, quality: VideoQuality) -> Self {
+        Source::new(path).video(quality).build().into()
     }
 
     /// A raw s16le PCM file in the format `quality` describes.
-    pub fn pcm(path: impl Into<String>, quality: AudioQuality) -> MediaDescription {
-        MediaDescription {
+    pub fn pcm(path: impl Into<String>, quality: AudioQuality) -> Self {
+        Self(MediaDescription {
             microphone: Some(audio_file(path.into(), quality, Format::Pcm)),
             ..empty()
-        }
+        })
     }
 
     /// A raw I420 file already at `quality`'s size and fps; never rescaled.
-    pub fn i420(path: impl Into<String>, quality: VideoQuality) -> MediaDescription {
-        MediaDescription {
+    pub fn i420(path: impl Into<String>, quality: VideoQuality) -> Self {
+        Self(MediaDescription {
             camera: Some(video_file(path.into(), quality, Format::I420)),
             ..empty()
-        }
+        })
     }
 
     /// What ntgcalls finds in a file when playing it (`Capture`), or what a
@@ -67,32 +75,81 @@ impl Media {
         Ok(NTgCalls::get_media_info(path, mode)?)
     }
 
-    /// Sets the Opus bitrate, in bits per second, of a whole description.
-    pub fn with_audio_bitrate(
-        mut media: MediaDescription,
-        bits_per_second: u32,
-    ) -> MediaDescription {
-        if let Some(mic) = media.microphone.as_mut() {
-            mic.bitrate = Some(bits_per_second);
-        }
-        media
+    pub fn into_raw(self) -> MediaDescription {
+        self.0
     }
 
-    pub fn audio_bitrate(mut audio: AudioDescription, bits_per_second: u32) -> AudioDescription {
-        audio.bitrate = Some(bits_per_second);
-        audio
+    pub fn into_microphone(self) -> Option<AudioDescription> {
+        self.0.microphone
+    }
+
+    pub fn into_camera(self) -> Option<VideoDescription> {
+        self.0.camera
+    }
+
+    pub fn into_screen(self) -> Option<VideoDescription> {
+        self.0.screen
+    }
+
+    /// Sets the Opus bitrate, in bits per second, of the microphone stream.
+    pub fn bitrate(mut self, bits_per_second: u32) -> Self {
+        if let Some(mic) = self.0.microphone.as_mut() {
+            mic.bitrate = Some(bits_per_second);
+        }
+        self
     }
 
     /// For recordings: how long ntgcalls may hold incoming packets back to
     /// order them and conceal gaps, in milliseconds (default 1000).
-    pub fn with_max_delay(mut media: MediaDescription, milliseconds: u32) -> MediaDescription {
-        for audio in [media.microphone.as_mut(), media.speaker.as_mut()]
+    pub fn max_delay(mut self, milliseconds: u32) -> Self {
+        for audio in [self.0.microphone.as_mut(), self.0.speaker.as_mut()]
             .into_iter()
             .flatten()
         {
             audio.max_delay_ms = Some(milliseconds);
         }
-        media
+        self
+    }
+
+    pub fn with_microphone(mut self, audio: AudioDescription) -> Self {
+        self.0.microphone = Some(audio);
+        self
+    }
+
+    pub fn with_camera(mut self, video: VideoDescription) -> Self {
+        self.0.camera = Some(video);
+        self
+    }
+
+    pub fn with_screen(mut self, video: VideoDescription) -> Self {
+        self.0.screen = Some(video);
+        self
+    }
+}
+
+impl Deref for Media {
+    type Target = MediaDescription;
+
+    fn deref(&self) -> &MediaDescription {
+        &self.0
+    }
+}
+
+impl DerefMut for Media {
+    fn deref_mut(&mut self) -> &mut MediaDescription {
+        &mut self.0
+    }
+}
+
+impl From<MediaDescription> for Media {
+    fn from(raw: MediaDescription) -> Self {
+        Self(raw)
+    }
+}
+
+impl From<Media> for MediaDescription {
+    fn from(media: Media) -> Self {
+        media.0
     }
 }
 

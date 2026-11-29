@@ -13,7 +13,7 @@
 //! // Works with a group call, a P2P call or a conference.
 //! async fn start_presenting(call: &mut impl CallControls) -> Result<(), TgCallsError> {
 //!     call.unmute().await?;
-//!     call.set_screen(Some(Media::screen(VideoQuality::HD_720))).await
+//!     call.set_screen(Media::screen(VideoQuality::HD_720).into_screen()).await
 //! }
 //! ```
 //!
@@ -109,8 +109,7 @@ pub trait CallControls {
     fn current_media(&self) -> MediaDescription;
 
     /// Pushes one raw frame into a source configured with
-    /// `MediaSource::External` (see `Media::external_video` and
-    /// `Media::external_audio`).
+    /// `MediaSource::External` (see [`crate::Media::external`]).
     fn send_external_frame(
         &mut self,
         device: StreamDevice,

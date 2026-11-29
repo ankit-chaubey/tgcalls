@@ -35,8 +35,8 @@ async fn camera_source_flips_video_stopped_and_none_removes_it() {
     let ntg = new_call().await;
 
     let mut media = none();
-    media.microphone = Some(Media::external_audio(48000, 1));
-    media.camera = Some(Media::external_video(640, 360, 30));
+    media.microphone = Media::external().audio(48000, 1).build().into_microphone();
+    media.camera = Media::external().video(640, 360, 30).build().into_camera();
     ntg.set_stream_sources(CHAT, StreamMode::Capture, &media)
         .await
         .unwrap();
@@ -55,8 +55,8 @@ async fn screen_source_flips_presentation_stopped() {
     let ntg = new_call().await;
 
     let mut media = none();
-    media.microphone = Some(Media::external_audio(48000, 1));
-    media.screen = Some(Media::external_video(640, 360, 30));
+    media.microphone = Media::external().audio(48000, 1).build().into_microphone();
+    media.screen = Media::external().video(640, 360, 30).build().into_camera();
     ntg.set_stream_sources(CHAT, StreamMode::Capture, &media)
         .await
         .unwrap();
@@ -69,7 +69,7 @@ async fn screen_source_flips_presentation_stopped() {
 async fn mute_and_unmute_toggle_state() {
     let ntg = new_call().await;
     let mut media = none();
-    media.microphone = Some(Media::external_audio(48000, 1));
+    media.microphone = Media::external().audio(48000, 1).build().into_microphone();
     ntg.set_stream_sources(CHAT, StreamMode::Capture, &media)
         .await
         .unwrap();
