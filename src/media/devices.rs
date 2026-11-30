@@ -20,7 +20,7 @@ impl Media {
     }
 }
 
-/// Builder for capture devices. Start with [`Media::device`].
+/// Builder for capture devices.
 pub struct Devices(Media);
 
 impl Devices {
@@ -30,7 +30,6 @@ impl Devices {
     }
 
     /// A physical speaker as the destination of the call's incoming audio.
-    /// It goes in the microphone slot; use it with `StreamMode::Playback`.
     pub fn speaker(self, device: &DeviceInfo) -> Self {
         self.mic(device)
     }

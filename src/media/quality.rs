@@ -1,5 +1,4 @@
-/// How audio is delivered: the rate and channel count it is decoded to, and
-/// the Opus bitrate it is sent at.
+/// How audio is delivered: the rate and channel count it is decoded to, and the Opus bitrate it is sent at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AudioQuality {
     pub sample_rate: u32,
@@ -35,8 +34,7 @@ impl Default for AudioQuality {
     }
 }
 
-/// The largest picture a video is sent at. Sources are fit into the box,
-/// keeping their aspect ratio, and never scaled up.
+/// The largest picture a video is sent at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VideoQuality {
     pub width: i16,

@@ -58,8 +58,7 @@ impl ConferenceCalls {
         self.get(chat_id).await?.get_participants().await
     }
 
-    /// The safety-number-style verification emoji for `chat_id`'s
-    /// conference. See [`crate::ConferenceCall::fingerprint_emojis`].
+    /// The safety-number-style verification emoji for `chat_id`'s conference.
     pub async fn fingerprint_emojis(
         &self,
         chat_id: impl Into<ChatId>,
@@ -76,7 +75,7 @@ impl ConferenceCalls {
         }
     }
 
-    /// `chat_id`'s conference invite link. See [`crate::ConferenceCall::invite_link`].
+    /// `chat_id`'s conference invite link.
     pub async fn invite_link(&self, chat_id: impl Into<ChatId>) -> Option<String> {
         let chat_id = chat_id.into().get();
         self.get(chat_id).await.ok()?.invite_link().await

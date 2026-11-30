@@ -1,13 +1,3 @@
-// Same scenario as conference_calls.rs (start a conference, ring someone,
-// stream audio), but through the `ConferenceCalls` manager instead of a raw
-// `ConferenceCall`. The manager routes chain blocks for you via Dispatcher
-// middleware, so there's no manual relay loop to write - handy once you're
-// juggling more than one chat's conference at a time.
-//
-// We still wait for `ConferenceEvent::ParticipantsChanged` before sending,
-// same as the other example: the invitee can't decrypt anything sent
-// before they've joined and the chain has rekeyed to include them.
-//
 // usage: conference_calls_managed <chat_id> <invitee_user_id> <audio_file>
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -42,7 +32,6 @@ async fn main() -> anyhow::Result<()> {
 
     let mut stream = client.stream_updates();
 
-    // Fires once, the first time the invitee joins this chat's conference.
     let (joined_tx, mut joined_rx) = tokio::sync::mpsc::channel::<()>(1);
     let already_signaled = Arc::new(AtomicBool::new(false));
 
@@ -67,12 +56,6 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
-    // Chain blocks arrive as ordinary updates, and the manager's Middleware
-    // impl routes them to whichever tracked chat they belong to - register
-    // it once and forget about it. We also check for incoming conference
-    // invites here (a `MessageActionConferenceCall` system message):
-    // `incoming_conference_call` just tells you one exists, it's still up
-    // to you whether to join.
     let mut dp = Dispatcher::new();
     dp.middleware(calls.clone());
     let dispatch = tokio::spawn(async move {
@@ -82,9 +65,6 @@ async fn main() -> anyhow::Result<()> {
                     "[{}] conference invite (call_id {}, active: {}, missed: {})",
                     invite.chat_id, invite.call_id, invite.active, invite.missed
                 );
-                // Not auto-joining here - see ConferenceCalls::join to
-                // actually join one of these, or migrate_from_p2p if
-                // you're upgrading an existing P2P call instead.
             }
             dp.dispatch(upd).await;
         }

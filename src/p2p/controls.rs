@@ -8,7 +8,7 @@ impl P2PCall {
         Ok(())
     }
 
-    /// Silences the mic. The other side is told by ntgcalls itself.
+    /// Silences the mic.
     pub async fn mute(&self) -> Result<(), TgCallsError> {
         self.require_active()?;
         self.ntg.mute(self.user_id).await?;

@@ -1,33 +1,19 @@
 use super::*;
-use crate::group::peer_user_id;
-use crate::mtproto;
-use ferogram::tl;
+use crate::mtproto::{self, peer_user_id, ChainBlocks};
 use ntgcalls::{SsrcMapping, SubchainRequest};
 use tracing::warn;
 
 impl Actor {
-    pub(super) async fn apply_blocks(
-        &mut self,
-        call: tl::enums::InputGroupCall,
-        sub_chain_id: i32,
-        blocks: Vec<Vec<u8>>,
-        next_offset: i32,
-    ) {
-        let matches = match (&self.active_call, &call) {
-            (
-                Some(tl::enums::InputGroupCall::InputGroupCall(a)),
-                tl::enums::InputGroupCall::InputGroupCall(b),
-            ) => a.id == b.id,
-            _ => false,
-        };
-        if matches {
-            if let Err(e) = self
-                .ntg
-                .apply_blocks(self.ntg_id, sub_chain_id, next_offset, &blocks, false)
-                .await
-            {
-                warn!("tgcalls: apply_blocks (pushed) failed: {}", e);
-            }
+    pub(super) async fn apply_blocks(&mut self, b: ChainBlocks) {
+        if self.call_id() != Some(b.call_id) {
+            return;
+        }
+        if let Err(e) = self
+            .ntg
+            .apply_blocks(self.ntg_id, b.sub_chain_id, b.next_offset, &b.blocks, false)
+            .await
+        {
+            warn!("tgcalls: apply_blocks (pushed) failed: {}", e);
         }
     }
 

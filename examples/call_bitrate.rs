@@ -1,11 +1,4 @@
-// Plays audio in a group call at a chosen Opus bitrate, and changes it
-// mid-call by swapping the microphone source.
-//
-// Bitrate is in bits per second, audio only (ntgcalls has no video bitrate).
-// Rough guide: 24_000-32_000 voice, 64_000 good music, 128_000+ high quality.
-//
 // usage: call_bitrate <chat_id> <audio_file> [bitrate_bps]
-//
 // commands while playing: <number> sets a new bitrate | quit
 use std::io::BufRead;
 
@@ -39,7 +32,6 @@ async fn main() -> anyhow::Result<()> {
     let calls = Calls::new(client);
     calls.on_event(|chat, event| println!("[{chat}] {event:?}"));
 
-    // Whole description: bitrate applies to its microphone.
     let media = Media::audio(&path).bitrate(bitrate);
     calls.play_media(chat_id, media).await?;
     println!("Playing {path} at {bitrate} bps. Type a new bitrate, or quit.");
@@ -62,8 +54,6 @@ async fn main() -> anyhow::Result<()> {
             println!("type a number (bits per second) or quit");
             continue;
         };
-        // Swapping the microphone restarts the source from the beginning,
-        // with the new bitrate applied.
         let mic = Media::audio(&path)
             .bitrate(bps)
             .into_microphone()

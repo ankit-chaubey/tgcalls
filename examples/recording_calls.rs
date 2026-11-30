@@ -1,10 +1,3 @@
-// Recording a voice chat's incoming audio to a file, through Calls -
-// joins silently first if not already in the call.
-//
-// The output extension picks how it is written. ntgcalls writes .ogg .opus
-// .wav .flac .m4a .mkv .webm .mp4 and raw .pcm by itself; anything else,
-// like .mp3, is encoded by ffmpeg.
-//
 // usage: recording_calls <chat_id> <output> <seconds>
 use tgcalls::{Calls, GroupEvent, Media};
 
@@ -36,9 +29,6 @@ async fn main() -> anyhow::Result<()> {
 
     let calls = Calls::new(client);
 
-    // Recording targets don't have a stream-end signal in the usual sense
-    // (there's no "end" to incoming call audio), but StreamEnded still
-    // fires if the recording pipe itself dies unexpectedly - worth logging.
     calls.on_event(|chat_id, event| {
         if let GroupEvent::StreamEnded(..) = event {
             eprintln!("warning: recording pipe for {chat_id} ended unexpectedly");

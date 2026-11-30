@@ -1,8 +1,4 @@
-// Every mid-call control through the Calls API, driven from stdin.
-// Works at any time while the call is up, in any order.
-//
 // usage: call_controls <chat_id> <video_file>
-//
 // commands: mute | unmute | pause | resume | cam on | cam off |
 //           mic on | mic off | screen on | screen off | state | quit
 use std::io::BufRead;

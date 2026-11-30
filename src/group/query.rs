@@ -27,8 +27,7 @@ impl Call {
             .await?)
     }
 
-    /// Fetches every current participant in the group call (paginated
-    /// internally).
+    /// Fetches every current participant in the group call (paginated internally).
     pub async fn get_participants(
         &self,
     ) -> Result<Vec<tl::types::GroupCallParticipant>, TgCallsError> {
@@ -45,14 +44,9 @@ impl Call {
         self.state
     }
 
-    /// The active group call's raw ID, used by [`crate::Calls`] to route
-    /// `GroupCallParticipants` updates back to the right chat. `None` if
-    /// not currently joined.
+    /// The active group call's raw ID, used by [`crate::Calls`] to route `GroupCallParticipants` updates back to the right chat.
     pub fn group_call_id(&self) -> Option<i64> {
-        match self.active_call.as_ref()? {
-            tl::enums::InputGroupCall::InputGroupCall(c) => Some(c.id),
-            _ => None,
-        }
+        self.active_call.as_ref().and_then(mtproto::call_id)
     }
 
     pub fn is_joined(&self) -> bool {

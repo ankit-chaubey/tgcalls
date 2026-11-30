@@ -25,8 +25,6 @@ impl Actor {
         let result = start_conference(&ctx, &mut self.ntg, target, media, !self.has_video).await;
         match result {
             Ok((call, link)) => {
-                // join announces "unmuted, video on" regardless
-                // of media; send the real self.state.
                 self.active_call = Some(call);
                 push_media_state(
                     &self.sync,

@@ -1,24 +1,20 @@
 use super::*;
+use ferogram::tl;
 
 impl Calls {
-    /// How far into the current stream `chat_id` is. `total`/`remaining`
-    /// are `None` for sources ffprobe couldn't measure (a live stream, a
-    /// device, a recording target).
+    /// How far into the current stream `chat_id` is.
     pub async fn progress(&self, chat_id: impl Into<ChatId>) -> Result<Progress, TgCallsError> {
         let chat_id = chat_id.into().get();
         self.get(chat_id).await?.send(Command::Progress).await
     }
 
-    /// A one-call snapshot of `chat_id`'s call: joined state, call type,
-    /// connection mode, mute/video-pause flags, and progress - instead of
-    /// five separate round trips.
+    /// A one-call snapshot of `chat_id`'s call: joined state, call type, connection mode, mute/video-pause flags, and progress, instead of five separate round trips.
     pub async fn status(&self, chat_id: impl Into<ChatId>) -> Result<CallStatus, TgCallsError> {
         let chat_id = chat_id.into().get();
         self.get(chat_id).await?.send(Command::Status).await
     }
 
-    /// Raw seconds ntgcalls has played for the stream, accumulated over the
-    /// whole session. [`Calls::progress`] is the per-track version.
+    /// Raw seconds ntgcalls has played for the stream, accumulated over the whole session.
     pub async fn played_seconds(
         &self,
         chat_id: impl Into<ChatId>,

@@ -1,6 +1,3 @@
-// Settings through the builder, and every call event through one stream.
-// The same events also reach `on_event` closures if you prefer those.
-//
 // usage: events_calls <chat_id> <file>
 use tgcalls::{AudioQuality, Calls, Event, GroupEvent};
 

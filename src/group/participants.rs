@@ -24,15 +24,6 @@ pub(super) enum VideoKind {
     Presentation,
 }
 
-pub(crate) fn peer_user_id(peer: &tl::enums::Peer) -> Option<i64> {
-    match peer {
-        tl::enums::Peer::User(u) => Some(u.user_id),
-        _ => None,
-    }
-}
-
-/// Pulls `(endpoint, ssrc_groups)` out of a participant's camera or
-/// presentation field, or `None` if absent/paused.
 pub(super) fn extract_video(
     v: &Option<tl::enums::GroupCallParticipantVideo>,
 ) -> Option<(String, Vec<SsrcGroup>)> {

@@ -4,12 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::extract::*;
 
-/// Starts a brand new E2E conference call. Returns the call handle, the
-/// join transport JSON, and the conference's invite link
-/// (`t.me/call/<slug>`) if the server sent one back - `groupCall.invite_link`
-/// comes for free with creation, no separate `exportGroupCallInvite` call
-/// needed for conferences (unlike classic video chats/livestreams, where
-/// that's the only way to get a link).
+/// Starts a brand new E2E conference call.
 pub async fn create_conference_call(
     client: &Client,
     payload: &str,
@@ -47,8 +42,7 @@ pub async fn create_conference_call(
     Ok((call, transport, invite_link))
 }
 
-/// Rings `user_id` into an already-created conference (the "invite" step -
-/// without this the conference exists but nobody else is being called).
+/// Rings `user_id` into an already-created conference (the "invite" step, without this the conference exists but nobody else is being called).
 pub async fn invite_conference_call_participant(
     client: &Client,
     call: tl::enums::InputGroupCall,
@@ -69,10 +63,7 @@ pub async fn invite_conference_call_participant(
     Ok(())
 }
 
-/// Joins (or rejoins - e.g. after a P2P->conference migration) an existing
-/// conference given the block/public_key from `init_conference`. Returns
-/// the transport JSON plus any chain blocks Telegram piggy-backed on the
-/// join response itself (common when you're behind on the chain).
+/// Joins or rejoins a conference.
 pub async fn join_conference_call(
     client: &Client,
     call: tl::enums::InputGroupCall,
@@ -105,8 +96,7 @@ pub async fn join_conference_call(
     Ok((transport, chain_blocks))
 }
 
-/// Relays a block you produced (`NTgCalls::on_outbound_block`) to every
-/// other participant via the server.
+/// Relays a block you produced (`NTgCalls::on_outbound_block`) to every other participant via the server.
 pub async fn send_conference_call_broadcast(
     client: &Client,
     call: tl::enums::InputGroupCall,
@@ -118,10 +108,7 @@ pub async fn send_conference_call_broadcast(
     Ok(())
 }
 
-/// Fetches a range of blocks for one subchain - used both to answer
-/// `NTgCalls::on_subchain_request` (catching up after a short poll) and to
-/// fetch just the last block for a P2P->conference migration
-/// (`sub_chain_id: 0, offset: -1, limit: 1`).
+/// Fetches a range of blocks for one subchain, used both to answer `NTgCalls::on_subchain_request` (catching up after a short poll) and to fetch just the last block for a P2P->conference migration (`sub_chain_id: 0, offset: -1, limit: 1`).
 pub async fn get_conference_chain_blocks(
     client: &Client,
     call: tl::enums::InputGroupCall,
@@ -140,9 +127,7 @@ pub async fn get_conference_chain_blocks(
     Ok(extract_chain_blocks(&updates))
 }
 
-/// Removes `user_ids` from a conference with a `block` made by
-/// `NTgCalls::create_remove_block`. `only_left` limits it to participants
-/// that already left; otherwise it kicks them.
+/// Removes `user_ids` from a conference with a `block` made by `NTgCalls::create_remove_block`.
 pub async fn delete_conference_participants(
     client: &Client,
     call: tl::enums::InputGroupCall,

@@ -1,14 +1,3 @@
-// Encrypted messages inside a conference: starts a conference, rings one
-// user, then prints every message they send and sends whatever you type.
-//
-// Conference messages are end-to-end encrypted with the call's key (ntgcalls
-// does the encrypting), so only people currently in the conference can read
-// them. Nothing is streamed here, this is just the chat side of the call.
-//
-// Incoming messages are routed by `Calls` when it is registered as
-// middleware, same as chain blocks, so the update stream goes through a
-// Dispatcher. Without that you'd never see `ConferenceEvent::Message`.
-//
 // usage: conference_messages <chat_id> <invitee_user_id>
 use std::io::BufRead;
 

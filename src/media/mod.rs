@@ -1,5 +1,4 @@
-//! Media sources: files, URLs, devices, raw and external frames, and
-//! recordings. ffmpeg is a fallback here, never the default; see [`Source`].
+//! Media sources: files, URLs, devices, raw and external frames, and recordings.
 
 mod devices;
 mod external;
@@ -24,10 +23,7 @@ pub use external::External;
 pub use quality::{AudioQuality, VideoQuality};
 pub use source::{Resolved, Source};
 
-/// A set of streams to play or record: any mix of microphone, speaker, camera
-/// and screen. It reads like ntgcalls' own [`MediaDescription`] (the fields
-/// are reachable through `Deref`), and [`Media::into_raw`] hands that over for
-/// anything this type does not cover.
+/// A set of streams to play or record: any mix of microphone, speaker, camera and screen.
 #[derive(Clone, Debug)]
 pub struct Media(MediaDescription);
 
@@ -47,8 +43,7 @@ impl Media {
         Source::new(path).video(quality).video_only().build().into()
     }
 
-    /// The audio and video of one file or URL. For separate files, combine
-    /// [`Media::audio`] and [`Media::video`].
+    /// The audio and video of one file or URL. For separate files, combine [`Media::audio`] and [`Media::video`].
     pub fn av(path: impl Into<String>, quality: VideoQuality) -> Self {
         Source::new(path).video(quality).build().into()
     }
@@ -69,8 +64,7 @@ impl Media {
         })
     }
 
-    /// What ntgcalls finds in a file when playing it (`Capture`), or what a
-    /// recording to that path would get (`Playback`).
+    /// What ntgcalls finds in a file when playing it (`Capture`), or what a recording to that path would get (`Playback`).
     pub fn info(path: &str, mode: StreamMode) -> Result<MediaInfo, TgCallsError> {
         Ok(NTgCalls::get_media_info(path, mode)?)
     }
@@ -99,8 +93,7 @@ impl Media {
         self
     }
 
-    /// For recordings: how long ntgcalls may hold incoming packets back to
-    /// order them and conceal gaps, in milliseconds (default 1000).
+    /// For recordings: how long ntgcalls may hold incoming packets back to order them and conceal gaps, in milliseconds (default 1000).
     pub fn max_delay(mut self, milliseconds: u32) -> Self {
         for audio in [self.0.microphone.as_mut(), self.0.speaker.as_mut()]
             .into_iter()

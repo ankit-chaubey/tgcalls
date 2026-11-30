@@ -99,7 +99,7 @@ impl Source {
         self
     }
 
-    /// Starts `offset` into the source. Needs ffmpeg, as ntgcalls cannot seek.
+    /// Starts `offset` into the source.
     pub fn seek(mut self, offset: Duration) -> Self {
         self.offset = offset;
         self
@@ -117,9 +117,7 @@ impl Source {
         self
     }
 
-    /// Builds the media now. Probes a local file through ntgcalls and
-    /// anything else through ffprobe, which blocks briefly: use
-    /// [`Source::resolve`] from async code.
+    /// Builds the media now.
     pub fn build(&self) -> MediaDescription {
         self.plan(&inspect(
             &self.path,

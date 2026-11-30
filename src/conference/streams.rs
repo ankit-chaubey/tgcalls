@@ -7,8 +7,7 @@ use ntgcalls::{
 };
 
 impl ConferenceCalls {
-    /// Replaces everything `chat_id`'s conference is capturing or playing
-    /// back. See [`crate::ConferenceCall::set_sources`].
+    /// Replaces everything `chat_id`'s conference is capturing or playing back.
     pub async fn set_sources(
         &self,
         chat_id: impl Into<ChatId>,

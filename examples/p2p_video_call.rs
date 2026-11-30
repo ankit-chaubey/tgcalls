@@ -42,8 +42,6 @@ async fn main() -> Result<()> {
     let mut stream = client.stream_updates();
     let mut call = P2PCall::new(client, user_id);
 
-    // Set media BEFORE connecting so ntgcalls knows about the video stream
-    // during SDP negotiation and sends videoState:"active" from the start.
     let media = Media::av(&path, VideoQuality::new(width, height, fps));
 
     println!("calling user {}...", user_id);
@@ -56,9 +54,6 @@ async fn main() -> Result<()> {
 
     let (mut sig_out_rx, mut conn_rx) = call.connect(&servers, &versions, true).await?;
 
-    // Set media immediately after connect() so it's configured before
-    // the WebRTC negotiation completes. ntgcalls will send videoState:"active"
-    // in the first MediaState once the encoder starts.
     call.set_sources(StreamMode::Capture, &media).await?;
     println!(
         "media sources configured ({}x{} @ {}fps)",

@@ -1,18 +1,3 @@
-// Starts a brand-new E2E conference call, rings one user into it, streams
-// an audio file, and prints the verification emoji once ntgcalls has it.
-//
-// We hold off on playing anything until the invitee has actually joined -
-// the conference's shared key only covers participants currently in the
-// chain, so audio sent too early would just encrypt to a key they can't
-// derive yet. `ConferenceEvent::ParticipantsChanged` is the signal that
-// someone joined at the WebRTC level, so we wait for that before calling
-// `set_sources`.
-//
-// We also relay `UpdateGroupCallChainBlocks` from the raw update stream
-// back into the conference - that's what lets the E2E chain move forward
-// as the other side sends its own blocks. `ConferenceCall` isn't wrapped
-// by `Calls`, so we wire this by hand here.
-//
 // usage: conference_calls <chat_id> <invitee_user_id> <audio_file>
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -46,7 +31,6 @@ async fn main() -> anyhow::Result<()> {
 
     let mut stream = client.stream_updates();
 
-    // Fires once, the first time the invitee actually joins.
     let (joined_tx, mut joined_rx) = tokio::sync::mpsc::channel::<()>(1);
     let already_signaled = Arc::new(AtomicBool::new(false));
 
@@ -65,8 +49,6 @@ async fn main() -> anyhow::Result<()> {
                     let _ = joined_tx.try_send(());
                 }
             }
-            // Not handling Frames/RemoteSourceChanged here - see the docs on
-            // ConferenceEvent::Frames if you want to capture or record a call.
             _ => {}
         }
     }));

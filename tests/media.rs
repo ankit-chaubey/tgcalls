@@ -1,6 +1,3 @@
-// Media planning against real files and the native ntgcalls library: what is
-// read directly, what goes through ffmpeg, and that ntgcalls accepts it.
-// Needs ffmpeg and ffprobe, no network or Telegram account.
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;

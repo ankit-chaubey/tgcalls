@@ -60,16 +60,13 @@ pub async fn resolve_call(
     }
 }
 
-/// Starts a new voice chat in `chat_id`. Fails if one is already active -
-/// use `resolve_call` first (or `resolve_or_create_call`) if that's fine.
+/// Starts a new voice chat in `chat_id`.
 pub async fn create_group_call(
     client: &Client,
     chat_id: i64,
 ) -> Result<tl::enums::InputGroupCall, TgCallsError> {
     let (channel_id, access_hash) = resolve_channel(client, chat_id).await?;
 
-    // Telegram just needs this for de-duplicating retried requests; a
-    // time-based value is unique enough without pulling in a `rand` dep.
     let random_id = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.subsec_nanos() as i32)
@@ -141,18 +138,7 @@ pub async fn leave_call(
     Ok(())
 }
 
-/// Pushes this side's media state (mute, camera, screen share, pauses) to
-/// Telegram so other participants see what is really being sent.
-///
-/// Two things feed it: ntgcalls' state-change callback and every control
-/// call (`mute`, `set_video`, `set_sources`, ...) directly. The callback does not
-/// reliably fire for every change on every connection, so the direct push
-/// is what guarantees Telegram hears about it. Both paths go through here,
-/// which serializes the requests so they reach Telegram in order, and
-/// skips a push when the flags are the same as the last successful one.
-///
-/// Video and presentation pause flags are only sent while that source
-/// exists, since Telegram rejects pausing something that isn't being sent.
+/// Pushes this side's media state (mute, camera, screen share, pauses) to Telegram so other participants see what is really being sent.
 #[derive(Clone, Default)]
 pub struct MediaStateSync {
     last: Arc<Mutex<Option<ParticipantFlags>>>,
@@ -166,8 +152,6 @@ impl MediaStateSync {
         state: &ntgcalls::MediaState,
     ) -> Result<(), TgCallsError> {
         let flags = participant_flags(state);
-        // Held across the request on purpose: a second push waits for the
-        // first, then sees its flags and skips if nothing changed.
         let mut last = self.last.lock().await;
         if last.as_ref() == Some(&flags) {
             return Ok(());
@@ -218,9 +202,7 @@ fn participant_flags(state: &ntgcalls::MediaState) -> ParticipantFlags {
     }
 }
 
-/// Sets how loud `user_id` sounds to *you* in this call (0 = muted for you,
-/// 10000 = 100%, up to 20000 = 200%). This is a per-listener preference
-/// synced to your account, not a broadcast-wide volume control.
+/// Sets how loud `user_id` sounds to *you* in this call (0 = muted for you, 10000 = 100%, up to 20000 = 200%).
 pub async fn set_volume(
     client: &Client,
     call: tl::enums::InputGroupCall,

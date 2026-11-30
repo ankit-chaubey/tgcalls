@@ -16,8 +16,6 @@ pub(crate) struct VideoTrack {
     pub native: bool,
 }
 
-/// What is inside a source. `known` is false when nothing could be probed,
-/// in which case the caller's request decides what to play.
 #[derive(Default)]
 pub(crate) struct Info {
     pub audio: Option<AudioTrack>,
@@ -26,9 +24,6 @@ pub(crate) struct Info {
     pub known: bool,
 }
 
-/// Local files are probed by ntgcalls, which also says whether it can play
-/// them without ffmpeg. Anything else, or a file ntgcalls rejects, goes to
-/// ffprobe when `ffprobe` is set.
 pub(crate) fn inspect(path: &str, ffprobe: Option<&str>) -> Info {
     native(path)
         .or_else(|| ffprobe.and_then(|bin| crate::ffmpeg::probe(bin, path)))

@@ -1,9 +1,7 @@
 use super::*;
 
 impl Call {
-    /// The voice chat was discarded for everyone - `discarded_id` is the
-    /// group call's raw ID from the `GroupCallDiscarded` update. No-op if
-    /// it isn't this call's ID.
+    /// The voice chat was discarded for everyone, `discarded_id` is the group call's raw ID from the `GroupCallDiscarded` update.
     pub fn handle_call_ended(&mut self, discarded_id: i64) {
         if self.group_call_id() != Some(discarded_id) {
             return;
@@ -13,9 +11,7 @@ impl Call {
         self.active_call = None;
     }
 
-    /// Auto subscribes/unsubscribes incoming video as participants' camera
-    /// or screen-share sources change. [`crate::Calls`] wires this for you;
-    /// call it directly only if you're managing `Call` yourself.
+    /// Auto subscribes/unsubscribes incoming video as participants' camera or screen-share sources change.
     pub async fn handle_participants_update(
         &mut self,
         participants: &[tl::enums::GroupCallParticipant],
@@ -65,9 +61,6 @@ impl Call {
         Ok(())
     }
 
-    /// Adds/removes an incoming video subscription for one participant's
-    /// camera or presentation source, only when the endpoint actually
-    /// changed. Never holds the tracking lock across an await.
     pub(super) async fn sync_video_source(
         &mut self,
         user_id: i64,
@@ -121,30 +114,28 @@ impl Call {
         }
     }
 
-    /// Posts a text message in this call's live chat. Plain group / voice
-    /// chats only: conferences use end-to-end encrypted messages instead.
+    /// Posts a text message in this call's live chat.
     pub async fn send_message(&mut self, text: impl Into<String>) -> Result<(), TgCallsError> {
         self.require_joined()?;
         let call = self.active_call.clone().ok_or(TgCallsError::NotJoined)?;
         mtproto::send_group_call_message(&self.client, call, text.into()).await
     }
 
-    /// Turns an `UpdateGroupCallMessage` into a [`GroupEvent::Message`] if it
-    /// belongs to this call. [`crate::Calls`] wires this for you.
     pub fn handle_call_message(&mut self, u: &tl::types::UpdateGroupCallMessage) {
-        let tl::enums::InputGroupCall::InputGroupCall(g) = &u.call else {
-            return;
-        };
-        if self.group_call_id() != Some(g.id) {
+        if let Some(m) = mtproto::call_message(u) {
+            self.on_call_message(m);
+        }
+    }
+
+    pub(crate) fn on_call_message(&mut self, m: CallMessage) {
+        if self.group_call_id() != Some(m.call_id) {
             return;
         }
-        let tl::enums::GroupCallMessage::GroupCallMessage(m) = &u.message;
-        let tl::enums::TextWithEntities::TextWithEntities(t) = &m.message;
         self.emit(GroupEvent::Message {
             id: m.id,
-            from_user_id: peer_user_id(&m.from_id),
+            from_user_id: m.from_user_id,
             date: m.date,
-            text: t.text.clone(),
+            text: m.text,
             from_admin: m.from_admin,
         });
     }

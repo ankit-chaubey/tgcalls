@@ -6,8 +6,6 @@ use crate::media::AudioQuality;
 const RECONNECT: &str =
     "-reconnect 1 -reconnect_at_eof 1 -reconnect_streamed 1 -reconnect_delay_max 2";
 
-/// ntgcalls runs these through a real shell, so a path must never be able to
-/// close its quotes.
 pub(crate) fn quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', r"'\''"))
 }

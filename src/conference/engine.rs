@@ -1,6 +1,6 @@
 use super::*;
 use crate::group::{no_media, ntg_chat_id};
-use crate::mtproto::MediaStateSync;
+use crate::mtproto::{self, MediaStateSync};
 use ferogram::tl;
 use ntgcalls::{ConnectionInfo, ConnectionState, MediaDescription, NTgCalls};
 use std::sync::{Arc, Mutex};
@@ -8,7 +8,6 @@ use tokio::sync::mpsc;
 
 pub(super) type Handler = Box<dyn Fn(ConferenceEvent) + Send + Sync>;
 
-/// Everything the conference thread owns. Only this thread ever touches `ntg`.
 pub(super) struct Actor {
     pub(super) client: ferogram::Client,
     pub(super) chat_id: i64,
@@ -26,6 +25,10 @@ pub(super) struct Actor {
 }
 
 impl Actor {
+    pub(super) fn call_id(&self) -> Option<i64> {
+        self.active_call.as_ref().and_then(mtproto::call_id)
+    }
+
     pub(super) fn new(
         client: ferogram::Client,
         chat_id: i64,
@@ -88,11 +91,7 @@ impl Actor {
             Command::CallType(reply) => self.call_type(reply).await,
             Command::ConnectionMode(reply) => self.connection_mode(reply).await,
             Command::SendMessage { data, reply } => self.send_message(data, reply).await,
-            Command::IncomingMessage {
-                call,
-                from_user_id,
-                encrypted,
-            } => self.incoming_message(call, from_user_id, encrypted).await,
+            Command::IncomingMessage(m) => self.incoming_message(m).await,
             Command::CpuUsage(reply) => self.cpu_usage(reply).await,
             Command::Control(control, reply) => self.control(control, reply).await,
             Command::ExternalFrame {
@@ -109,15 +108,7 @@ impl Actor {
             Command::Participants(reply) => self.participants(reply).await,
             Command::MediaState(reply) => self.media_state(reply).await,
             Command::StateChanged(st) => self.state_changed(st).await,
-            Command::ApplyBlocks {
-                call,
-                sub_chain_id,
-                blocks,
-                next_offset,
-            } => {
-                self.apply_blocks(call, sub_chain_id, blocks, next_offset)
-                    .await
-            }
+            Command::ApplyBlocks(b) => self.apply_blocks(b).await,
             Command::OutboundBlock(block) => self.outbound_block(block).await,
             Command::SubchainRequest(req) => self.subchain_request(req).await,
             Command::RequestParticipants => self.request_participants().await,
@@ -157,8 +148,6 @@ impl Actor {
     }
 }
 
-/// Every callback does exactly one thing: push a `Command`. Nothing async and
-/// nothing touching `ntg`, so they are safe to fire from ntgcalls' native thread.
 fn register(
     ntg: &mut NTgCalls,
     connect_slot: &ConnectSlot,
@@ -187,11 +176,9 @@ fn register(
         });
     }
 
-    // Every callback here does exactly one thing: push a
-    // `Command`. Nothing async, nothing touching `ntg` - safe
-    // to fire from ntgcalls' native WebRTC thread.
     {
         let tx = actor_tx.clone();
+        // callbacks run on the native thread, so they only push a Command.
         ntg.on_stream_end(move |_chat_id, stream_type, device| {
             let _ = tx.send(Command::StreamEnded(stream_type, device));
         });

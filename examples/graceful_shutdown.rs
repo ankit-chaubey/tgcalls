@@ -1,7 +1,3 @@
-// Multi-chat playback with graceful shutdown. Ctrl+C leaves every active
-// chat concurrently instead of just dropping the process - Telegram sees
-// you actually leave, rather than waiting out its own timeout.
-//
 // usage: graceful_shutdown <chat_id> <file> [<chat_id> <file> ...]
 use tgcalls::Calls;
 

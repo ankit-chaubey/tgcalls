@@ -2,13 +2,6 @@ use super::*;
 
 impl Calls {
     /// Joins and streams `source`, or switches the stream if already joined.
-    /// Starts a new voice chat first if none is active yet. Takes a path or
-    /// URL, or a [`Source`] for control over quality and routing: the file
-    /// is read by ntgcalls itself when it can, and ffmpeg only runs for what
-    /// it cannot read. For a custom mix (devices, external frames) use
-    /// [`Calls::play_media`]; for screen share, camera and mic changes
-    /// mid-call use [`Calls::set_screen`], [`Calls::set_video`] and
-    /// [`Calls::set_audio`].
     pub async fn play(
         &self,
         chat_id: impl Into<ChatId>,
@@ -22,10 +15,7 @@ impl Calls {
             .await
     }
 
-    /// Joins and streams exactly `media`, or switches to it if already
-    /// joined: any mix of mic, camera and screen, custom resolution,
-    /// devices or external frames. Starts a new voice chat first if none is
-    /// active yet. Sources left as `None` are removed.
+    /// Joins and streams exactly `media`, or switches to it if already joined: any mix of mic, camera and screen, custom resolution, devices or external frames.
     pub async fn play_media(
         &self,
         chat_id: impl Into<ChatId>,
@@ -37,9 +27,7 @@ impl Calls {
         worker.send(|r| Command::Play(media, None, r)).await
     }
 
-    /// Restarts the stream at `offset` into `source`: fast, keyframe-based,
-    /// not frame-accurate, and done by ffmpeg. Joins first if not already in
-    /// the call. Only meaningful for a seekable source, not a live stream.
+    /// Restarts the stream at `offset` into `source`: fast, keyframe-based, not frame-accurate, and done by ffmpeg.
     pub async fn seek(
         &self,
         chat_id: impl Into<ChatId>,
@@ -54,8 +42,7 @@ impl Calls {
             .await
     }
 
-    /// Records `media` (see `Media::record_audio`/`record_video`/
-    /// `record_screen`), joining silently first if not already in the call.
+    /// Records `media` (see `Media::record_audio`/`record_video`/ `record_screen`), joining silently first if not already in the call.
     pub async fn record(
         &self,
         chat_id: impl Into<ChatId>,
@@ -78,8 +65,7 @@ impl Calls {
         result
     }
 
-    /// Joins `chat_id`'s call again and restores its sources, see
-    /// [`crate::Call::rejoin`].
+    /// Joins `chat_id`'s call again and restores its sources, see [`crate::Call::rejoin`].
     pub async fn rejoin(&self, chat_id: impl Into<ChatId>) -> Result<(), TgCallsError> {
         let chat_id = chat_id.into().get();
         self.get(chat_id).await?.send(Command::Rejoin).await
@@ -118,8 +104,7 @@ impl Calls {
             .await
     }
 
-    /// Camera on (`Some`), swapped, or off (`None`), without touching the
-    /// mic or screen. Works at any time while joined.
+    /// Camera on (`Some`), swapped, or off (`None`), without touching the mic or screen.
     pub async fn set_video(
         &self,
         chat_id: impl Into<ChatId>,
@@ -132,8 +117,7 @@ impl Calls {
             .await
     }
 
-    /// Sets, swaps or removes the outgoing audio source. To silence the mic
-    /// while keeping the source, use [`Calls::mute`].
+    /// Sets, swaps or removes the outgoing audio source.
     pub async fn set_audio(
         &self,
         chat_id: impl Into<ChatId>,
@@ -147,7 +131,6 @@ impl Calls {
     }
 
     /// Posts a text message in `chat_id`'s call live chat (voice chats only).
-    /// Incoming messages arrive as [`GroupEvent::Message`].
     pub async fn send_message(
         &self,
         chat_id: impl Into<ChatId>,
@@ -161,8 +144,7 @@ impl Calls {
             .await
     }
 
-    /// Starts screen sharing (`Some`), swaps the shared source, or stops
-    /// sharing (`None`).
+    /// Starts screen sharing (`Some`), swaps the shared source, or stops sharing (`None`).
     pub async fn set_screen(
         &self,
         chat_id: impl Into<ChatId>,
@@ -175,9 +157,7 @@ impl Calls {
             .await
     }
 
-    /// Replaces everything `chat_id` is capturing or playing back, in one
-    /// call. See [`crate::Call::set_sources`]. This does not track progress; use
-    /// [`Calls::play_media`] when you want `progress()` and `seek()`.
+    /// Replaces everything `chat_id` is capturing or playing back, in one call.
     pub async fn set_sources(
         &self,
         chat_id: impl Into<ChatId>,
@@ -192,9 +172,7 @@ impl Calls {
             .await
     }
 
-    /// Subscribes to a remote video stream in `chat_id`. See
-    /// [`crate::Call::add_incoming_video`]. The manager already does this
-    /// automatically as participants' video changes.
+    /// Subscribes to a remote video stream in `chat_id`.
     pub async fn add_incoming_video(
         &self,
         chat_id: impl Into<ChatId>,
@@ -224,8 +202,7 @@ impl Calls {
             .await
     }
 
-    /// Pushes one raw frame into a source configured with
-    /// `MediaSource::External` (see [`crate::Media::external`]).
+    /// Pushes one raw frame into a source configured with `MediaSource::External` (see [`crate::Media::external`]).
     pub async fn send_external_frame(
         &self,
         chat_id: impl Into<ChatId>,

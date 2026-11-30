@@ -21,8 +21,7 @@ impl Actor {
                 .set_stream_sources(self.ntg_id, mode, &media)
                 .await
                 .map_err(TgCallsError::from);
-            // Only what you send changes the media self.state
-            // Telegram shows; playback targets don't.
+            // only what we send changes the state Telegram shows.
             if result.is_ok() && mode == StreamMode::Capture {
                 self.has_video = media.camera.is_some() || media.screen.is_some();
                 self.current = media;
@@ -193,7 +192,7 @@ impl Actor {
         (self.handler)(ConferenceEvent::MediaStateChanged(st.clone()));
         if let Some(call) = &self.active_call {
             if let Err(e) = self.sync.push(&self.client, call.clone(), &st).await {
-                warn!("tgcalls: media self.state self.sync failed: {}", e);
+                warn!("tgcalls: media state sync failed: {}", e);
             }
         }
     }

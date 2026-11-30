@@ -1,9 +1,7 @@
 use ntgcalls::{CallType, ConnectionMode};
 use std::time::Duration;
 
-/// How far into the current stream you are. `total`/`remaining` are `None`
-/// for sources with no fixed length (a live stream, a device, a recording
-/// target) - `ffprobe` genuinely can't tell you that.
+/// How far into the current stream you are.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Progress {
     pub elapsed: Duration,
@@ -22,8 +20,7 @@ impl Progress {
     }
 }
 
-/// A one-call snapshot of everything about a chat's call worth checking at
-/// once, instead of five separate round trips.
+/// A one-call snapshot of everything about a chat's call worth checking at once, instead of five separate round trips.
 #[derive(Debug, Clone)]
 pub struct CallStatus {
     pub joined: bool,

@@ -1,6 +1,3 @@
-// Mute/resume/volume through the high-level Calls API - the control
-// surface a bot's command handlers would actually call.
-//
 // usage: mute_resume_calls <chat_id> <file> <user_id>
 use tgcalls::Calls;
 
@@ -43,7 +40,6 @@ async fn main() -> anyhow::Result<()> {
     calls.unmute(chat_id).await?;
     println!("Unmuted.");
 
-    // Volume is Telegram's raw 0..20000 scale: 10000 = 100%, 15000 = 150%.
     calls.set_volume(chat_id, user_id, 15000).await?;
     println!("Set {user_id}'s volume to 150% for this listener.");
 

@@ -1,24 +1,3 @@
-// Starts a brand-new E2E conference call, rings one user into it as a
-// *video* call, and streams a video file (audio + video from the same
-// source) once they have actually joined.
-//
-// Same flow as conference_calls.rs, with two video-specific differences:
-//
-// 1. The join itself announces whether you have video, from the media
-//    passed to `start`. Starting with `media: None` would announce "no
-//    video" until `set_sources` corrects it. So we start with a placeholder camera
-//    (`Media::external_video`): it counts as video for the join and the
-//    invite ring, but sends nothing until something feeds it.
-// 2. Once `ConferenceEvent::ParticipantsChanged` says someone joined, we
-//    swap the placeholder for the real thing with `set_sources(Capture, &Media::av(..))` -
-//    audio and video from one file, two ffmpeg processes. Width/height is
-//    a bounding box; the source is fit into it preserving its aspect
-//    ratio, never stretched.
-//
-// We still relay `UpdateGroupCallChainBlocks` from the raw update stream
-// into the conference by hand (`ConferenceCall` isn't wrapped by `Calls`),
-// so the E2E chain can move forward as the other side sends its own blocks.
-//
 // usage: conference_video_calls <chat_id> <invitee_user_id> <video_file> [w] [h] [fps]
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -69,7 +48,6 @@ async fn main() -> anyhow::Result<()> {
 
     let mut stream = client.stream_updates();
 
-    // Fires once, the first time the invitee actually joins.
     let (joined_tx, mut joined_rx) = tokio::sync::mpsc::channel::<()>(1);
     let already_signaled = Arc::new(AtomicBool::new(false));
 
@@ -88,14 +66,10 @@ async fn main() -> anyhow::Result<()> {
                     let _ = joined_tx.try_send(());
                 }
             }
-            // Not handling Frames/RemoteSourceChanged here - see the docs on
-            // ConferenceEvent::Frames if you want to capture or record a call.
             _ => {}
         }
     }));
 
-    // Placeholder camera: makes the join and the invite signal video, but
-    // streams nothing until `play` replaces it below.
     let placeholder = Media::external().video(width, height, fps).build();
 
     println!("starting conference and ringing {invitee} as a video call...");
@@ -126,7 +100,6 @@ async fn main() -> anyhow::Result<()> {
     println!("waiting for {invitee} to actually join before streaming (Ctrl+C to give up)...");
     joined_rx.recv().await;
 
-    // Audio and video from the same file.
     conference
         .set_sources(
             StreamMode::Capture,

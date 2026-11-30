@@ -1,26 +1,23 @@
 use super::*;
 use crate::error::TgCallsError;
+use crate::mtproto::{self, GroupCallUpdate};
 use crate::ChatId;
 use ferogram::middleware::{BoxFuture, Middleware, Next};
-use ferogram::tl;
 use ferogram::Update;
 use ntgcalls::MediaDescription;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-/// A [`ConferenceEvent`] handler tagged with which chat it's for -
-/// `ConferenceCalls` covers many chats, unlike a single `ConferenceCall`'s
-/// handler.
 pub(super) type ManagerEventHandler = Arc<dyn Fn(ChatId, ConferenceEvent) + Send + Sync>;
 
-/// Chat-keyed manager on top of [`crate::ConferenceCall`] - the `Calls` equivalent
+/// Chat-keyed manager on top of [`crate::ConferenceCall`], the `Calls` equivalent
 /// for conferences. One instance covers every chat your client runs a
 /// conference in; register it once as middleware and `UpdateGroupCallChainBlocks`
 /// gets routed to the right chat automatically, the same way `Calls`
 /// auto-routes `UpdateGroupCallParticipants`.
 ///
 /// Each tracked chat still gets its own dedicated actor thread underneath
-/// (see the module docs for why) - this type just keeps a `chat_id ->
+/// (see the module docs for why), this type just keeps a `chat_id ->
 /// ConferenceCall` map and broadcasts routed updates to all of them, each
 /// one self-filtering by call id (see [`crate::ConferenceCall::apply_chain_blocks`]).
 ///
@@ -62,10 +59,7 @@ impl ConferenceCalls {
         }
     }
 
-    /// Registers a handler for [`ConferenceEvent`] across every tracked
-    /// chat. Set before a chat's first `create()`/`join()` - a chat
-    /// already started won't pick up a handler registered after the fact
-    /// (same rule as `Calls::on_event`).
+    /// Registers a handler for [`ConferenceEvent`] across every tracked chat.
     pub fn on_event(&self, handler: impl Fn(ChatId, ConferenceEvent) + Send + Sync + 'static) {
         *self.event_handler.lock().unwrap() = Some(Arc::new(handler));
     }
@@ -84,15 +78,9 @@ impl ConferenceCalls {
             }
         }
 
-        // Spawned outside the lock: starting a conference (an OS thread
-        // plus its own Tokio runtime) shouldn't hold up lookups for every
-        // other chat while it happens. If two callers race for the same
-        // chat_id, the loser's conference is simply dropped here - its
-        // thread exits on its own once the sender goes away, since
-        // nothing was ever joined on it yet (same rule as
-        // `Calls::get_or_create`).
         let handler = self.event_handler.lock().unwrap().clone();
         let bus = self.bus.clone();
+        // built outside the lock so starting a thread does not block lookups for other chats.
         let conference = Arc::new(ConferenceCall::new(
             self.client.clone(),
             chat_id,
@@ -118,12 +106,7 @@ impl ConferenceCalls {
             .ok_or(TgCallsError::NotJoined)
     }
 
-    /// Starts or joins `chat_id`'s conference with any [`ConferenceTarget`] -
-    /// `create`/`join` below cover the two common cases; use this directly
-    /// for [`ConferenceTarget::JoinBySlug`]/[`ConferenceTarget::JoinByInviteMessage`]
-    /// (e.g. via [`ConferenceInvite::target`]), which don't have their own
-    /// dedicated manager method since there's no single natural `chat_id`
-    /// to key a slug-joined conference under - that choice is yours.
+    /// Starts or joins `chat_id`'s conference with any [`ConferenceTarget`].
     pub async fn start(
         &self,
         chat_id: impl Into<ChatId>,
@@ -135,10 +118,7 @@ impl ConferenceCalls {
         conference.start(target, media).await
     }
 
-    /// Starts a brand new conference in `chat_id` and rings everyone in
-    /// `invite`. Ring more people later with [`crate::ConferenceCalls::invite`].
-    /// Whether video is signaled is derived from `media`, not a separate
-    /// flag - see `media_has_video`.
+    /// Starts a brand new conference in `chat_id` and rings everyone in `invite`.
     pub async fn create(
         &self,
         chat_id: impl Into<ChatId>,
@@ -150,14 +130,7 @@ impl ConferenceCalls {
             .await
     }
 
-    /// Joins (or rejoins) an existing conference already linked to
-    /// `chat_id`. `last_block` if you already have one cached for this
-    /// chat (e.g. persisted from a previous run) - `None` for a fresh
-    /// join. For joining via a shared link or an explicit invite message
-    /// instead, use [`Self::start`] with [`ConferenceTarget::JoinBySlug`] /
-    /// [`ConferenceTarget::JoinByInviteMessage`] - see
-    /// [`ConferenceTarget::Join`]'s docs for why those aren't the same
-    /// thing as this.
+    /// Joins (or rejoins) an existing conference already linked to `chat_id`.
     pub async fn join(
         &self,
         chat_id: impl Into<ChatId>,
@@ -169,9 +142,7 @@ impl ConferenceCalls {
             .await
     }
 
-    /// Rings another user into `chat_id`'s already-running conference. See
-    /// [`crate::ConferenceCall::invite`] - `video: None` auto-derives from
-    /// whatever's playing, `Some(v)` overrides it for this invite.
+    /// Rings another user into `chat_id`'s already-running conference.
     pub async fn invite(
         &self,
         chat_id: impl Into<ChatId>,
@@ -219,9 +190,7 @@ impl ConferenceCalls {
         result
     }
 
-    /// Leaves every tracked chat concurrently and tears down their worker
-    /// threads. Not a `Drop` impl for the same reason as `Calls::shutdown` -
-    /// call it yourself from your own shutdown handling.
+    /// Leaves every tracked chat concurrently and tears down their worker threads.
     pub async fn shutdown(&self) -> Vec<(ChatId, Result<(), TgCallsError>)> {
         let chat_ids: Vec<i64> = self.active.lock().await.keys().copied().collect();
 
@@ -243,24 +212,14 @@ impl ConferenceCalls {
         results
     }
 
-    /// Broadcasts an `UpdateGroupCallChainBlocks` to every tracked chat;
-    /// each one checks whether it's actually theirs before acting on it
-    /// (see [`crate::ConferenceCall::apply_chain_blocks`]). Runs automatically
-    /// once `ConferenceCalls` is registered as middleware.
-    pub(super) async fn route_encrypted_message(
-        &self,
-        u: &tl::types::UpdateGroupCallEncryptedMessage,
-    ) {
+    async fn route(&self, update: GroupCallUpdate) {
         let conferences: Vec<_> = self.active.lock().await.values().cloned().collect();
         for conference in conferences {
-            conference.apply_encrypted_message(u);
-        }
-    }
-
-    pub(super) async fn route_chain_blocks(&self, u: &tl::types::UpdateGroupCallChainBlocks) {
-        let conferences: Vec<_> = self.active.lock().await.values().cloned().collect();
-        for conference in conferences {
-            conference.apply_chain_blocks(u);
+            match &update {
+                GroupCallUpdate::ChainBlocks(b) => conference.push_blocks(b.clone()),
+                GroupCallUpdate::Encrypted(m) => conference.push_message(m.clone()),
+                _ => return,
+            }
         }
     }
 }
@@ -268,13 +227,8 @@ impl Middleware for ConferenceCalls {
     fn call(&self, update: Update, next: Next) -> BoxFuture {
         let conferences = self.clone();
         Box::pin(async move {
-            if let Update::Raw(raw) = &update {
-                if let tl::enums::Update::GroupCallChainBlocks(u) = &raw.inner {
-                    conferences.route_chain_blocks(u).await;
-                }
-                if let tl::enums::Update::GroupCallEncryptedMessage(u) = &raw.inner {
-                    conferences.route_encrypted_message(u).await;
-                }
+            if let Some(group_update) = mtproto::group_call_update(&update) {
+                conferences.route(group_update).await;
             }
             next.run(update).await
         })

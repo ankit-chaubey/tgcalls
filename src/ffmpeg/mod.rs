@@ -4,7 +4,7 @@ mod probe;
 pub(crate) use cmd::*;
 pub(crate) use probe::probe;
 
-/// Where to find the ffmpeg and ffprobe programs. Defaults to whatever is on `PATH`.
+/// Where to find the ffmpeg and ffprobe programs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Binaries {
     pub ffmpeg: String,

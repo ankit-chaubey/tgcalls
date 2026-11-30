@@ -1,8 +1,4 @@
-/// Extracts the slug from a conference deep link
-/// (`t.me/call/<slug>`/`https://t.me/call/<slug>` or `tg://call?slug=<slug>`,
-/// per <https://core.telegram.org/api/links#conference-links>). Returns
-/// `None` for anything else - not a validity check beyond shape, the slug
-/// itself is only proven valid once you actually join with it.
+/// Extracts the slug from a conference deep link (`t.me/call/<slug>`/`https://t.me/call/<slug>` or `tg://call?slug=<slug>`, per <https://core.telegram.org/api/links#conference-links>).
 pub fn parse_conference_link(link: &str) -> Option<String> {
     let link = link.trim();
     if let Some(rest) = link

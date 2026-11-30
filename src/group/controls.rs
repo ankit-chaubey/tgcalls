@@ -1,9 +1,7 @@
 use super::*;
 
 impl Call {
-    /// Joins the call again on the same connection slot and restores your
-    /// sources. Use it when the call stopped carrying media but you are
-    /// still in it, for example after the network changed.
+    /// Joins the call again on the same connection slot and restores your sources.
     pub async fn rejoin(&mut self) -> Result<(), TgCallsError> {
         self.require_joined()?;
         let call = self.active_call.clone().ok_or(TgCallsError::NotJoined)?;
@@ -22,8 +20,7 @@ impl Call {
         self.push_media_state().await
     }
 
-    /// Pauses the outgoing stream (audio and video). Other participants
-    /// see your video as paused.
+    /// Pauses the outgoing stream (audio and video).
     pub async fn pause(&mut self) -> Result<(), TgCallsError> {
         self.require_joined()?;
         self.ntg.pause(ntg_chat_id(self.chat_id)).await?;
@@ -49,9 +46,7 @@ impl Call {
         self.push_media_state().await
     }
 
-    /// Sets how loud `user_id` sounds to *you* in this call. 0 = muted for
-    /// you, 10000 = 100% (default), up to 20000 = 200%. This is a
-    /// per-listener preference, not a broadcast-wide control.
+    /// Sets how loud `user_id` sounds to *you* in this call.
     pub async fn set_volume(&self, user_id: i64, volume: i32) -> Result<(), TgCallsError> {
         self.require_joined()?;
         let call = self

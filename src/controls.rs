@@ -1,51 +1,4 @@
 //! One set of controls for every kind of call.
-//!
-//! [`Call`](crate::Call), [`P2PCall`](crate::P2PCall) and
-//! [`ConferenceCall`](crate::ConferenceCall) have the same mid-call controls
-//! under the same names, but not the same receivers (`Call` takes
-//! `&mut self`, the others `&self`). [`CallControls`] puts them behind one
-//! trait, so code that only needs to mute, switch video or share the screen
-//! works with any of them:
-//!
-//! ```no_run
-//! use tgcalls::{CallControls, Media, TgCallsError, VideoQuality};
-//!
-//! // Works with a group call, a P2P call or a conference.
-//! async fn start_presenting(call: &mut impl CallControls) -> Result<(), TgCallsError> {
-//!     call.unmute().await?;
-//!     call.set_screen(Media::screen(VideoQuality::HD_720).into_screen()).await
-//! }
-//! ```
-//!
-//! # What each control means
-//!
-//! The controls follow ntgcalls' own model, one name per operation:
-//!
-//! | Slot | Sends / receives | Method |
-//! |---|---|---|
-//! | Microphone | the audio you send | `set_audio` |
-//! | Camera | the video you send | `set_video` |
-//! | Screen | a second, separate video track | `set_screen` |
-//! | Speaker | where incoming audio goes (playback mode) | `set_sources(Playback, ..)` |
-//!
-//! `set_sources` replaces the whole set in one call; the three single-slot
-//! setters change one slot and keep the rest. The slot names `microphone`
-//! and `camera` still appear on `MediaDescription`, which belongs to
-//! ntgcalls; `set_audio` fills `microphone` and `set_video` fills `camera`.
-//!
-//! The futures it returns are not `Send`: `ntgcalls::NTgCalls` isn't `Sync`
-//! (see the top of `calls`), so a `Call` or `P2PCall` has to stay on one
-//! thread anyway. Await them where the call lives, or use [`Calls`](crate::Calls)
-//! / [`ConferenceCalls`](crate::ConferenceCalls), which own a thread per chat
-//! and are `Send`.
-//!
-//! The trait takes `&mut self` everywhere so `Call` fits. `Arc<ConferenceCall>`
-//! and `Arc<P2PCall>` implement it too, for when you share one across tasks;
-//! their own methods take `&self`, so you can also call those directly.
-//!
-//! [`Calls`](crate::Calls) and [`ConferenceCalls`](crate::ConferenceCalls)
-//! have the same methods with a `chat_id` first, so they are not part of
-//! this trait.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -58,58 +11,41 @@ use ntgcalls::{
 use crate::error::TgCallsError;
 use crate::{Call, ConferenceCall, P2PCall};
 
-/// Mid-call controls shared by every call type. Every method works at any
-/// time while the call is up, in any order, and changing one slot keeps the
-/// others (turning video on never drops the audio).
+/// Mid-call controls shared by every call type.
 pub trait CallControls {
-    /// Silences the mic and keeps its source.
     fn mute(&mut self) -> impl Future<Output = Result<(), TgCallsError>>;
 
     fn unmute(&mut self) -> impl Future<Output = Result<(), TgCallsError>>;
 
-    /// Pauses the outgoing stream (audio and video).
     fn pause(&mut self) -> impl Future<Output = Result<(), TgCallsError>>;
 
     fn resume(&mut self) -> impl Future<Output = Result<(), TgCallsError>>;
 
-    /// Sets, swaps (`Some`) or removes (`None`) the audio you send. To
-    /// silence it while keeping the source, use [`CallControls::mute`].
     fn set_audio(
         &mut self,
         audio: Option<AudioDescription>,
     ) -> impl Future<Output = Result<(), TgCallsError>>;
 
-    /// Your video track on (`Some`), swapped, or off (`None`). Screen share
-    /// is separate: see [`CallControls::set_screen`].
     fn set_video(
         &mut self,
         video: Option<VideoDescription>,
     ) -> impl Future<Output = Result<(), TgCallsError>>;
 
-    /// Screen share on (`Some`), swapped, or off (`None`). A separate track
-    /// from [`CallControls::set_video`]; both can run at once.
     fn set_screen(
         &mut self,
         screen: Option<VideoDescription>,
     ) -> impl Future<Output = Result<(), TgCallsError>>;
 
-    /// Replaces everything being captured (`StreamMode::Capture`) or played
-    /// back (`StreamMode::Playback`, e.g. a recording target) in one call.
-    /// Anything missing from `media` is removed.
     fn set_sources(
         &mut self,
         mode: StreamMode,
         media: &MediaDescription,
     ) -> impl Future<Output = Result<(), TgCallsError>>;
 
-    /// Current mute / pause / video / screen flags.
     fn media_state(&mut self) -> impl Future<Output = Result<MediaState, TgCallsError>>;
 
-    /// What is currently being captured (mic, camera, screen).
     fn current_media(&self) -> MediaDescription;
 
-    /// Pushes one raw frame into a source configured with
-    /// `MediaSource::External` (see [`crate::Media::external`]).
     fn send_external_frame(
         &mut self,
         device: StreamDevice,
@@ -117,7 +53,6 @@ pub trait CallControls {
         frame_data: &FrameData,
     ) -> impl Future<Output = Result<(), TgCallsError>>;
 
-    /// Subscribes to a remote video stream. `user_id` is whose it is.
     fn add_incoming_video(
         &mut self,
         user_id: i64,
@@ -130,7 +65,6 @@ pub trait CallControls {
         endpoint: &str,
     ) -> impl Future<Output = Result<bool, TgCallsError>>;
 
-    /// Seconds of the given stream played so far.
     fn played_seconds(
         &mut self,
         mode: StreamMode,
@@ -140,7 +74,6 @@ pub trait CallControls {
 
     fn connection_mode(&mut self) -> impl Future<Output = Result<ConnectionMode, TgCallsError>>;
 
-    /// CPU used by the native call stack, as a fraction of one core.
     fn cpu_usage(&mut self) -> impl Future<Output = Result<f64, TgCallsError>>;
 }
 
@@ -227,8 +160,6 @@ impl CallControls for Call {
     }
 }
 
-/// Implements [`CallControls`] for a type whose own methods take `&self`.
-/// `$get` turns `&Self` into `&$inner`.
 macro_rules! shared_ref_controls {
     ($ty:ty, $inner:ty, $get:ident) => {
         impl CallControls for $ty {

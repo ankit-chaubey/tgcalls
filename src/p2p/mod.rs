@@ -11,7 +11,7 @@ use ntgcalls::{
 
 use crate::error::TgCallsError;
 use crate::group::no_media;
-use crate::mtproto;
+use crate::mtproto::{self, PhoneCallState};
 use tokio::sync::mpsc;
 use tracing::{debug, info, warn};
 
@@ -25,17 +25,18 @@ pub struct P2PCall {
     state: P2PCallState,
     call_id: Option<i64>,
     call_access_hash: Option<i64>,
-    /// Current capture sources. ntgcalls replaces the whole set on every
-    /// `set_stream_sources`, so single-source changes start from this.
+    custom_parameters: Option<String>,
     media: std::sync::Mutex<MediaDescription>,
-    /// Held across a whole read-modify-write of `media`, so two concurrent
-    /// single-source changes (say `set_video` and `set_audio` from
-    /// different tasks) can't each start from the same snapshot and have
-    /// one overwrite the other.
     media_gate: tokio::sync::Mutex<()>,
 }
 
 impl P2PCall {
+    /// Extra ntgcalls settings as JSON, such as SCTP timer overrides.
+    pub fn custom_parameters(mut self, json: impl Into<String>) -> Self {
+        self.custom_parameters = Some(json.into());
+        self
+    }
+
     pub fn new(client: ferogram::Client, user_id: i64) -> Self {
         Self {
             client,
@@ -44,6 +45,7 @@ impl P2PCall {
             state: P2PCallState::Idle,
             call_id: None,
             call_access_hash: None,
+            custom_parameters: None,
             media: std::sync::Mutex::new(no_media()),
             media_gate: tokio::sync::Mutex::new(()),
         }
@@ -80,7 +82,7 @@ impl P2PCall {
 
         let access_hash = mtproto::get_user_access_hash(&self.client, self.user_id).await?;
 
-        let result = mtproto::request_call(
+        let reply = mtproto::request_call(
             &self.client,
             self.user_id,
             access_hash,
@@ -90,11 +92,9 @@ impl P2PCall {
         )
         .await?;
 
-        let ferogram::tl::enums::phone::PhoneCall::PhoneCall(phone_call) = result;
-
-        let (call_id, call_access_hash) = match phone_call.phone_call {
-            ferogram::tl::enums::PhoneCall::Waiting(w) => (w.id, w.access_hash),
-            ferogram::tl::enums::PhoneCall::Requested(r) => (r.id, r.access_hash),
+        let (call_id, call_access_hash) = match reply {
+            PhoneCallState::Waiting { id, access_hash }
+            | PhoneCallState::Requested { id, access_hash } => (id, access_hash),
             other => {
                 return Err(TgCallsError::TransportParse(format!(
                     "unexpected PhoneCall state after requestCall: {:?}",
@@ -125,22 +125,20 @@ impl P2PCall {
         .await?;
 
         let servers = match confirm_result {
-            ferogram::tl::enums::phone::PhoneCall::PhoneCall(pc) => match pc.phone_call {
-                ferogram::tl::enums::PhoneCall::PhoneCall(c) => {
-                    info!(
-                        "p2p: confirmCall returned phoneCall with {} connections",
-                        c.connections.len()
-                    );
-                    connections_to_rtc(&c.connections)
-                }
-                other => {
-                    warn!(
-                        "p2p: confirmCall returned unexpected PhoneCall state: {:?}",
-                        other
-                    );
-                    self.wait_for_confirm(call_id, stream).await?
-                }
-            },
+            PhoneCallState::Ready { servers, .. } => {
+                info!(
+                    "p2p: confirmCall returned phoneCall with {} connections",
+                    servers.len()
+                );
+                servers
+            }
+            other => {
+                warn!(
+                    "p2p: confirmCall returned unexpected PhoneCall state: {:?}",
+                    other
+                );
+                self.wait_for_confirm(call_id, stream).await?
+            }
         };
 
         info!("p2p: call confirmed with user {}", self.user_id);
@@ -177,24 +175,23 @@ impl P2PCall {
         self.call_id = Some(call.id);
         self.call_access_hash = Some(call.access_hash);
 
-        let ferogram::tl::enums::phone::PhoneCall::PhoneCall(phone_call) = result;
-
-        let (servers, versions) = match phone_call.phone_call {
-            ferogram::tl::enums::PhoneCall::Accepted(a) => {
-                let s = extract_versions(&a.protocol);
-                (vec![], s)
-            }
-            ferogram::tl::enums::PhoneCall::PhoneCall(c) => {
+        let (servers, versions) = match result {
+            PhoneCallState::Accepted { versions, .. } => (vec![], versions),
+            PhoneCallState::Ready {
+                g_a_or_b,
+                key_fingerprint,
+                servers,
+                versions,
+                ..
+            } => {
                 let auth = self
                     .ntg
-                    .exchange_keys(self.user_id, &c.g_a_or_b, c.key_fingerprint)
+                    .exchange_keys(self.user_id, &g_a_or_b, key_fingerprint)
                     .await?;
                 debug!(
                     "p2p: accept exchange_keys done, fingerprint={}",
                     auth.key_fingerprint
                 );
-                let servers = connections_to_rtc(&c.connections);
-                let versions = extract_versions(&c.protocol);
                 (servers, versions)
             }
             other => {
@@ -211,10 +208,6 @@ impl P2PCall {
     }
 
     /// Connect to STUN/TURN servers and wire up signaling callbacks.
-    ///
-    /// Returns (sig_out_rx, conn_rx) channels for the signaling pump.
-    /// `sig_out_rx`: outgoing signaling bytes ntgcalls wants sent to Telegram.
-    /// `conn_rx`:    connection state: `true` = ICE+DTLS connected, `false` = failed.
     pub async fn connect(
         &mut self,
         servers: &[RTCServer],
@@ -241,9 +234,14 @@ impl P2PCall {
                 ConnectionState::Connecting => {}
             });
 
-        // custom_parameters: unused for now.
         self.ntg
-            .connect_p2p(self.user_id, servers, versions, p2p_allowed, None)
+            .connect_p2p(
+                self.user_id,
+                servers,
+                versions,
+                p2p_allowed,
+                self.custom_parameters.as_deref(),
+            )
             .await?;
         self.state = P2PCallState::Connecting;
         debug!("p2p: connect_p2p called with {} servers", servers.len());

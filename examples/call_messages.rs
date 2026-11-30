@@ -1,13 +1,3 @@
-// Live-chat messages in a voice chat: prints every message posted in the
-// call and sends whatever you type on stdin.
-//
-// Incoming messages are routed by `Calls` when it is registered as
-// middleware (same as video auto-subscribe), so this example runs the update
-// stream through a Dispatcher.
-//
-// Plain group / voice chats only - conferences are end-to-end encrypted and
-// need ntgcalls' encrypt/decrypt, which is not published yet.
-//
 // usage: call_messages <chat_id> <audio_file>
 use std::io::BufRead;
 
@@ -51,7 +41,6 @@ async fn main() -> anyhow::Result<()> {
         other => println!("[{chat}] {other:?}"),
     });
 
-    // Without this, messages are never delivered to `on_event`.
     let mut dp = Dispatcher::new();
     dp.middleware(calls.clone());
     let dispatch = tokio::spawn(async move {

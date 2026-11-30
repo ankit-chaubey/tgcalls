@@ -1,10 +1,3 @@
-// Playing multiple sources back-to-back in one chat.
-//
-// tgcalls has no Queue type, and doesn't need one - a queue is just a
-// Vec<String> plus "when this one ends, play the next", and we already
-// have the signal for "ended": GroupEvent::StreamEnded. This example is
-// the whole pattern, not a wrapper around hidden crate functionality.
-//
 // usage: queue_calls <chat_id> <file> [<file> ...]
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
@@ -37,7 +30,6 @@ async fn main() -> anyhow::Result<()> {
 
     let calls = Calls::new(client);
 
-    // One queue per chat_id - a real bot would key this the same way.
     let queues: Arc<Mutex<HashMap<ChatId, VecDeque<String>>>> =
         Arc::new(Mutex::new(HashMap::new()));
     queues

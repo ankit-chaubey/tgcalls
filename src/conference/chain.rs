@@ -1,10 +1,9 @@
-use crate::group::peer_user_id;
+use crate::mtproto::peer_user_id;
 use crate::{error::TgCallsError, mtproto};
 use ferogram::tl;
 use ntgcalls::NTgCalls;
 use std::collections::HashSet;
 
-/// Removes `user_ids` from the key chain and from the call.
 pub(super) async fn remove_participants(
     client: &ferogram::Client,
     ntg: &mut NTgCalls,
@@ -17,8 +16,6 @@ pub(super) async fn remove_participants(
     mtproto::delete_conference_participants(client, call.clone(), user_ids, block, only_left).await
 }
 
-/// Drops key holders that are no longer in the call, which would otherwise
-/// keep the chain waiting for them. Returns who was removed.
 pub(super) async fn remove_stale(
     client: &ferogram::Client,
     ntg: &mut NTgCalls,

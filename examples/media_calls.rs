@@ -1,13 +1,6 @@
-// Plays a file or URL at a chosen quality, and seeks in it.
-//
-// ntgcalls reads and decodes the file itself (Opus, FLAC, MP3, WAV, AAC,
-// Ogg, MP4, Matroska, WebM...), so ffmpeg is not involved. It only runs for
-// URLs, for codecs ntgcalls cannot read, and for seeking.
-//
 // usage: media_calls <chat_id> <file_or_url> [audio quality] [video quality]
 //   audio quality: master | studio | high | medium | low | voice
 //   video quality: 4k | 2k | 1080 | 720 | 480 | 360
-//
 // commands while playing:
 //   seek <seconds>
 //   info          what ntgcalls finds in the file

@@ -1,4 +1,5 @@
 use super::*;
+use crate::mtproto::{CallMessage, ParticipantsUpdate};
 use crate::{error::TgCallsError, Call, GroupEvent};
 use ferogram::tl;
 use ntgcalls::{
@@ -16,7 +17,6 @@ pub(super) type FramesHandler =
 
 pub(super) type RemoteSourceHandler = Arc<dyn Fn(ChatId, RemoteSource) + Send + Sync>;
 
-/// Everything a chat's worker registers on its `Call` when it starts.
 #[derive(Clone, Default)]
 pub(super) struct Handlers {
     pub(super) event: Option<EventHandler>,
@@ -55,14 +55,12 @@ pub(super) enum Command {
     Progress(Reply<Progress>),
     Status(Reply<CallStatus>),
     IsJoined(oneshot::Sender<bool>),
-    RouteUpdate(tl::types::UpdateGroupCallParticipants),
+    RouteUpdate(ParticipantsUpdate),
     RouteCallEnded(i64),
-    RouteMessage(tl::types::UpdateGroupCallMessage),
+    RouteMessage(CallMessage),
     SendMessage(String, Reply<()>),
 }
 
-/// A running chat's actor thread - just a channel handle, the `Call` itself
-/// never leaves its thread.
 #[derive(Clone)]
 pub(super) struct Worker {
     pub(super) tx: mpsc::UnboundedSender<Command>,
@@ -101,14 +99,6 @@ impl Worker {
                     });
                 }
 
-                // Tracks the *current* stream's position, since ntgcalls'
-                // own time() accumulates across the whole session rather
-                // than resetting per-track (confirmed against the native
-                // source: sink objects are created once and reused across
-                // set_stream_sources calls). `baseline_secs` is time()'s
-                // value captured right after the current track started, so
-                // `time() - baseline_secs` is always this track's elapsed
-                // time regardless of what came before it.
                 let mut track_duration: Option<Duration> = None;
                 let mut seek_offset = Duration::ZERO;
                 let mut baseline_secs: u64 = 0;
@@ -265,19 +255,14 @@ impl Worker {
                             let _ = reply.send(call.is_joined());
                         }
                         Command::RouteUpdate(u) => {
-                            let matches = matches!(
-                                &u.call,
-                                tl::enums::InputGroupCall::InputGroupCall(g)
-                                    if call.group_call_id() == Some(g.id)
-                            );
-                            if matches {
+                            if call.group_call_id() == Some(u.call_id) {
                                 let _ = call.handle_participants_update(&u.participants).await;
                             }
                         }
                         Command::RouteCallEnded(discarded_id) => {
                             call.handle_call_ended(discarded_id);
                         }
-                        Command::RouteMessage(u) => call.handle_call_message(&u),
+                        Command::RouteMessage(m) => call.on_call_message(m),
                         Command::SendMessage(text, reply) => {
                             let _ = reply.send(call.send_message(text).await);
                         }

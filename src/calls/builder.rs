@@ -38,11 +38,7 @@ impl CallsBuilder {
         }
     }
 
-    /// Caps how many chats can have a live worker at once. `play`, `seek` and
-    /// `record` return [`TgCallsError::TooManyConcurrentCalls`] past the cap,
-    /// and chats already active are unaffected. Each chat costs one OS thread.
-    ///
-    /// [`TgCallsError::TooManyConcurrentCalls`]: crate::TgCallsError::TooManyConcurrentCalls
+    /// Caps how many chats can have a live worker at once.
     pub fn max_concurrent(mut self, limit: usize) -> Self {
         self.max_concurrent = Some(limit);
         self

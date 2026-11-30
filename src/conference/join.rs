@@ -14,11 +14,6 @@ pub(super) fn public_key_array(bytes: &[u8]) -> Result<[u8; 32], TgCallsError> {
     })
 }
 
-/// Resolves `user_id`'s access hash and sends `phone.inviteConferenceCallParticipant`.
-/// Logs both the attempt and the outcome at `debug`/`info` - the RPC itself
-/// doesn't otherwise show up in `RUST_LOG=debug` output, so this is the
-/// only way to actually see whether an invite fired and what Telegram said
-/// back, short of instrumenting ferogram's transport layer.
 pub(super) async fn invite_participant(
     client: &ferogram::Client,
     call: &tl::enums::InputGroupCall,
@@ -37,9 +32,6 @@ pub(super) async fn invite_participant(
     Ok(())
 }
 
-/// Per-call context for [`start_conference`] - just bundles what would
-/// otherwise be four separate parameters (clippy's `too_many_arguments`
-/// threshold is 7; this plus `ntg`/`target`/`media`/`video_stopped` was 8).
 pub(super) struct StartCtx<'a> {
     pub(super) client: &'a ferogram::Client,
     pub(super) ntg_id: i64,
@@ -66,15 +58,7 @@ pub(super) async fn start_conference(
         ConferenceTarget::Create { .. } => None,
     };
 
-    // init_conference refuses to run unless `ntg_id` already has a
-    // connection slot registered - it either migrates an existing P2PCall
-    // in place or (for anything else already there) just replaces it, but
-    // either way `exists(chat_id)` has to be true first, or it throws
-    // `ConnectionNotFound`. `ConferenceCall` always starts from a brand new
-    // `NTgCalls` with nothing registered yet, so we reserve that slot
-    // ourselves with `create_p2p_call` right before `init_conference` -
-    // conference join intentionally goes through the P2P-call code path,
-    // not `create_call`.
+    // init_conference throws ConnectionNotFound without a slot, so reserve one the p2p way first.
     ntg.create_p2p_call(ntg_id).await?;
     let my_id = mtproto::get_self_user_id(client).await?;
     let params = ntg
@@ -105,9 +89,6 @@ pub(super) async fn start_conference(
             }
             (call, transport, invite_link)
         }
-        // Same join RPC either way - only how `call` is identified differs,
-        // per https://core.telegram.org/api/end-to-end/group-calls: chat_id
-        // lookup, deep-link slug, or the invite message id, respectively.
         ConferenceTarget::Join { .. } => {
             let call = mtproto::resolve_call(client, chat_id).await?;
             join_conference(
@@ -153,13 +134,6 @@ pub(super) async fn start_conference(
     };
 
     ntg.connect(ntg_id, &transport_json, false).await?;
-    // connect() only dispatches the SDP; Connected arrives via the
-    // connect_slot callback. set_stream_sources has to come after this,
-    // not before - configuring a media source before the transport exists
-    // silently doesn't work (ntgcalls doesn't buffer/replay it once the
-    // connection later comes up). Matches the proven order in
-    // Call::try_join, which does connect -> await Connected -> THEN
-    // set_stream_sources for exactly this reason.
     rx.await.expect("connection callback never fired")?;
 
     if let Some(media) = &media {
@@ -170,12 +144,6 @@ pub(super) async fn start_conference(
     Ok((call, invite_link))
 }
 
-/// Shared join path for [`ConferenceTarget::Join`]/`JoinBySlug`/
-/// `JoinByInviteMessage` - only `call` differs between them. Applies any
-/// chain blocks Telegram piggy-backs on the join response immediately.
-/// Joining never returns an invite link the way creating does, so the
-/// third tuple slot is always `None` - kept for a uniform return type with
-/// the `Create` branch.
 pub(super) async fn join_conference(
     client: &ferogram::Client,
     ntg: &mut NTgCalls,
@@ -202,7 +170,6 @@ pub(super) async fn join_conference(
     Ok((call, transport, None))
 }
 
-/// Joins `call` again after the key chain failed, and puts `media` back.
 pub(super) async fn rejoin_conference(
     ctx: &StartCtx<'_>,
     ntg: &mut NTgCalls,
@@ -232,6 +199,7 @@ pub(super) async fn rejoin_conference(
     .await?;
     ntg.connect(ctx.ntg_id, &transport, false).await?;
     rx.await.expect("connection callback never fired")?;
+    // sources set before the transport is up are silently dropped, so this comes after connect.
     ntg.set_stream_sources(ctx.ntg_id, StreamMode::Capture, media)
         .await?;
     Ok(())

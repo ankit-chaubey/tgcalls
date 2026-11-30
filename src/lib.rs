@@ -1,28 +1,14 @@
-//! Telegram voice/video calls on top of `ntgcalls` and `ferogram`.
+//! Telegram voice and video calls on top of `ntgcalls` and `ferogram`.
 //!
-//! Two layers, pick based on how much control you need:
-//!
-//! - [`Call`] - one chat, you own it. Manual join/leave, direct access to
-//!   every ntgcalls operation (screen share, external frames, broadcast
-//!   parts, raw participant updates). Use this when you're managing calls
-//!   yourself or need something [`Calls`] doesn't expose.
-//! - [`Calls`] - one manager, every chat your client is in. `play`, `pause`,
-//!   `seek`, `record`, `status` - chat_id-keyed, auto-starts voice chats,
-//!   auto-subscribes video, runs each call on its own thread so you never
-//!   have to think about `ntgcalls`' threading constraints. Register it
-//!   once with your `Dispatcher` and most bots never touch [`Call`] at all.
-//!
-//! [`Media`] builds the ffmpeg-backed (or device-backed) sources both
-//! layers stream. [`P2PCall`] is the separate private (1:1) call flow.
-//! [`ConferenceCall`] is Telegram's newer E2E-encrypted call type - a
-//! genuinely different join/signaling flow (block chains, not participant
-//! updates), documented in the `e2e` module.
+//! [`Calls`] is the manager most bots want: one value, a chat id on every
+//! method, each call on its own thread. [`Call`] is a single group call you
+//! drive yourself, [`P2PCall`] is a private call and [`ConferenceCall`] is
+//! Telegram's E2E-encrypted conference. [`Media`] describes what to stream.
 //!
 //! # Where ffmpeg is needed
 //!
-//! ntgcalls reads and decodes most media itself: Opus, FLAC, MP3, WAV, AAC,
-//! Ogg, MP4, Matroska and WebM, and it forwards H.264, VP8, VP9 and AV1
-//! video as it is. ffmpeg is a fallback, not the default.
+//! ntgcalls reads and decodes most media itself and forwards Opus, H.264,
+//! VP8, VP9 and AV1 as they are. ffmpeg is a fallback, not the default.
 //!
 //! | You have | Use | ffmpeg |
 //! |---|---|---|
@@ -35,56 +21,19 @@
 //! | Recording to `.ogg` `.opus` `.wav` `.flac` `.m4a` `.mkv` `.webm` `.mp4` `.pcm` | `Media::record_audio` / `record_video` | no |
 //! | Recording to anything else, like `.mp3` | the same calls | yes |
 //!
-//! Quality comes from [`AudioQuality`] and [`VideoQuality`] presets, and
-//! [`Media::file`] gives full control over a [`Source`].
-//!
 //! # Controls
 //!
-//! Every call type has the same controls, usable at any time while the
-//! call is up and in any order. Your state is pushed to Telegram for you,
-//! so other participants see mute, paused video, camera and screen share
-//! as they change. [`CallControls`] puts them behind one trait, so code
-//! that only needs the controls works with a [`Call`], a [`P2PCall`] or a
-//! [`ConferenceCall`].
+//! Every call type has the same controls, behind the [`CallControls`] trait:
+//! `mute`, `unmute`, `pause`, `resume`, `set_audio`, `set_video`,
+//! `set_screen`, `set_sources`, `send_external_frame`, `add_incoming_video`
+//! and a few getters. Changing one slot keeps the others, and your state is
+//! pushed to Telegram for you.
 //!
-//! | Control | Method |
-//! |---|---|
-//! | Mic off / on | `mute()` / `unmute()` |
-//! | Pause / resume the stream | `pause()` / `resume()` |
-//! | Audio you send: set, swap, remove | `set_audio(Some(..))` / `set_audio(None)` |
-//! | Video you send: on, swap, off | `set_video(Some(..))` / `set_video(None)` |
-//! | Screen share: on, swap, off | `set_screen(Some(..))` / `set_screen(None)` |
-//! | Replace everything at once (send or playback) | `set_sources(mode, &media)` |
-//! | Raw frames in | `send_external_frame(..)` |
-//! | Remote video | `add_incoming_video(..)` / `remove_incoming_video(..)` |
-//! | State and info | `media_state()`, `current_media()`, `played_seconds(mode)`, `call_type()`, `connection_mode()`, `cpu_usage()` |
+//! # Not included
 //!
-//! These are the same operations ntgcalls has, one name each: four slots
-//! (microphone, speaker, camera, screen) in two modes (`Capture` sends,
-//! `Playback` receives or records). See [`CallControls`] for what each slot
-//! is.
-//!
-//! [`Calls`] and [`ConferenceCalls`] take a chat id first (an `i64` or a [`ChatId`]). [`Calls`] also
-//! has `play`, `play_media` and `seek` for queued playback with progress,
-//! `record`, `status()` for a one-call snapshot and `chats()` for the
-//! tracked chats. Changes to a single slot keep the others, so turning
-//! video on never drops the audio.
-//!
-//! Use `mute()` to silence the mic and keep the source. `set_audio(None)`
-//! removes the source entirely.
-//!
-//! For group calls, [`GroupEvent::MediaStateChanged`] fires on every change,
-//! including ones caused by the stream itself. Conferences have the
-//! matching [`ConferenceEvent::MediaStateChanged`]. P2P state is sent to the
-//! other side by ntgcalls directly.
-//!
-//! # What's not here
-//!
-//! - **Automatic reconnection for group calls** - if the network degrades,
-//!   [`Call`] doesn't silently retry or fall back to a relay for you.
-//!   [`Call::connection_mode`] tells you if you've dropped to relay mode so
-//!   you can react to it yourself. Conferences do rejoin on their own after
-//!   an E2E failure, see [`ConferenceEvent::Rejoined`].
+//! Group calls do not reconnect on their own. [`Call::connection_mode`] tells
+//! you when you dropped to relay. Conferences rejoin after an E2E failure,
+//! see [`ConferenceEvent::Rejoined`].
 
 mod calls;
 mod conference;
@@ -123,8 +72,7 @@ pub use ntgcalls::{
     StreamStatus, StreamType, VideoDescription, VideoInfo,
 };
 
-/// Round-trip time to the native ntgcalls layer, in milliseconds. A basic
-/// health check, not network latency.
+/// Round-trip time to the native ntgcalls layer, in milliseconds.
 pub fn ping_ms() -> Result<f64, TgCallsError> {
     let start = Instant::now();
     NTgCalls::ping()?;

@@ -1,3 +1,4 @@
+use super::{phone_call_reply, PhoneCallState};
 use crate::error::TgCallsError;
 use ferogram::{tl, Client};
 
@@ -79,8 +80,8 @@ pub async fn request_call(
     video: bool,
     random_id: i32,
     g_a_hash: Vec<u8>,
-) -> Result<tl::enums::phone::PhoneCall, TgCallsError> {
-    Ok(client
+) -> Result<PhoneCallState, TgCallsError> {
+    let reply = client
         .invoke(&tl::functions::phone::RequestCall {
             video,
             user_id: tl::enums::InputUser::InputUser(tl::types::InputUser {
@@ -91,7 +92,8 @@ pub async fn request_call(
             g_a_hash,
             protocol: build_protocol()?,
         })
-        .await?)
+        .await?;
+    Ok(phone_call_reply(reply))
 }
 
 pub async fn confirm_call(
@@ -100,15 +102,16 @@ pub async fn confirm_call(
     access_hash: i64,
     g_a: Vec<u8>,
     key_fingerprint: i64,
-) -> Result<tl::enums::phone::PhoneCall, TgCallsError> {
-    Ok(client
+) -> Result<PhoneCallState, TgCallsError> {
+    let reply = client
         .invoke(&tl::functions::phone::ConfirmCall {
             peer: input_phone_call(call_id, access_hash),
             g_a,
             key_fingerprint,
             protocol: build_protocol()?,
         })
-        .await?)
+        .await?;
+    Ok(phone_call_reply(reply))
 }
 
 pub async fn received_call(
@@ -129,12 +132,13 @@ pub async fn accept_call(
     call_id: i64,
     access_hash: i64,
     g_b: Vec<u8>,
-) -> Result<tl::enums::phone::PhoneCall, TgCallsError> {
-    Ok(client
+) -> Result<PhoneCallState, TgCallsError> {
+    let reply = client
         .invoke(&tl::functions::phone::AcceptCall {
             peer: input_phone_call(call_id, access_hash),
             g_b,
             protocol: build_protocol()?,
         })
-        .await?)
+        .await?;
+    Ok(phone_call_reply(reply))
 }

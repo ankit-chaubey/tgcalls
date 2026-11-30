@@ -1,12 +1,8 @@
 use super::*;
+use crate::mtproto::{PhoneCallState, PhoneUpdate};
 
 impl P2PCall {
     /// Pump signaling in both directions until ICE+DTLS is up or fails.
-    ///
-    /// Must keep running until `conn_rx` fires - the remote's DTLS
-    /// fingerprint can arrive after channel negotiation completes, so
-    /// stopping early causes an ICE timeout. Returns true if connected,
-    /// false if failed/timeout/discarded.
     pub async fn run_signaling(
         &mut self,
         sig_out_rx: &mut mpsc::Receiver<Vec<u8>>,
@@ -55,23 +51,15 @@ impl P2PCall {
                         None => return Err(TgCallsError::TransportParse("client disconnected during signaling".into())),
                     };
 
-                    match upd.constructor_id {
-                        0x2661bf09 => {
-                            if let ferogram::tl::enums::Update::PhoneCallSignalingData(sd) = upd.inner {
-                                if sd.phone_call_id == call_id {
-                                    debug!("p2p: received {} signaling bytes from Telegram", sd.data.len());
-                                    self.ntg.send_signaling_data(self.user_id, &sd.data).await?;
-                                }
-                            }
+                    match mtproto::phone_update(upd.inner) {
+                        Some(PhoneUpdate::Signaling { call_id: id, data }) if id == call_id => {
+                            debug!("p2p: received {} signaling bytes from Telegram", data.len());
+                            self.ntg.send_signaling_data(self.user_id, &data).await?;
                         }
-                        0xab0f6b1e => {
-                            if let ferogram::tl::enums::Update::PhoneCall(pc) = upd.inner {
-                                if let ferogram::tl::enums::PhoneCall::Discarded(d) = pc.phone_call {
-                                    if d.id == call_id {
-                                        return Err(TgCallsError::TransportParse("call discarded during signaling".into()));
-                                    }
-                                }
-                            }
+                        Some(PhoneUpdate::State(PhoneCallState::Discarded { id, .. }))
+                            if id == call_id =>
+                        {
+                            return Err(TgCallsError::TransportParse("call discarded during signaling".into()));
                         }
                         _ => {}
                     }
@@ -94,8 +82,7 @@ impl P2PCall {
         }
     }
 
-    /// Feed incoming signaling bytes from updatePhoneCallSignalingData
-    /// manually (run_signaling already does this for you internally).
+    /// Feed incoming signaling bytes from updatePhoneCallSignalingData manually (run_signaling already does this for you internally).
     pub async fn receive_signaling_data(&self, data: &[u8]) -> Result<(), TgCallsError> {
         if matches!(self.state, P2PCallState::Idle | P2PCallState::Ended) {
             return Err(TgCallsError::P2PNotActive);
@@ -103,10 +90,7 @@ impl P2PCall {
         Ok(self.ntg.send_signaling_data(self.user_id, data).await?)
     }
 
-    /// Feed this raw `PhoneCall` updates from your own update loop after
-    /// `connect()` has succeeded, to detect the other side hanging up on an
-    /// already-live call. Returns `None` for anything not relevant to this
-    /// call.
+    /// Feed this raw `PhoneCall` updates from your own update loop after `connect()` has succeeded, to detect the other side hanging up on an already-live call.
     pub fn handle_update(&mut self, call: &ferogram::tl::enums::PhoneCall) -> Option<P2PEvent> {
         let ferogram::tl::enums::PhoneCall::Discarded(d) = call else {
             return None;
@@ -135,40 +119,36 @@ impl P2PCall {
                     )
                 })?;
 
-            if upd.constructor_id != 0xab0f6b1e {
+            let Some(PhoneUpdate::State(state)) = mtproto::phone_update(upd.inner) else {
                 continue;
-            }
-
-            if let ferogram::tl::enums::Update::PhoneCall(pc) = upd.inner {
-                match pc.phone_call {
-                    ferogram::tl::enums::PhoneCall::Accepted(a) if a.id == call_id => {
-                        let versions = extract_versions(&a.protocol);
-                        info!(
-                            "p2p: remote accepted call {}, {} versions",
-                            call_id,
-                            versions.len()
-                        );
-                        return Ok((a.g_b, versions));
-                    }
-                    ferogram::tl::enums::PhoneCall::Discarded(d) if d.id == call_id => {
-                        warn!(
-                            "p2p: call {} discarded while waiting for accept, reason: {:?}",
-                            call_id, d.reason
-                        );
-                        return Err(TgCallsError::TransportParse(format!(
-                            "call discarded: {:?}",
-                            d.reason
-                        )));
-                    }
-                    ferogram::tl::enums::PhoneCall::Discarded(d) => {
-                        debug!("p2p: ignoring stale Discarded for call {}", d.id);
-                    }
-                    other => {
-                        debug!(
-                            "p2p: unexpected PhoneCall update while waiting for accept: {:?}",
-                            other
-                        );
-                    }
+            };
+            match state {
+                PhoneCallState::Accepted { id, g_b, versions } if id == call_id => {
+                    info!(
+                        "p2p: remote accepted call {}, {} versions",
+                        call_id,
+                        versions.len()
+                    );
+                    return Ok((g_b, versions));
+                }
+                PhoneCallState::Discarded { id, reason } if id == call_id => {
+                    warn!(
+                        "p2p: call {} discarded while waiting for accept, reason: {:?}",
+                        call_id, reason
+                    );
+                    return Err(TgCallsError::TransportParse(format!(
+                        "call discarded: {:?}",
+                        reason
+                    )));
+                }
+                PhoneCallState::Discarded { id, .. } => {
+                    debug!("p2p: ignoring stale Discarded for call {}", id);
+                }
+                other => {
+                    debug!(
+                        "p2p: unexpected PhoneCall update while waiting for accept: {:?}",
+                        other
+                    );
                 }
             }
         }
@@ -193,39 +173,36 @@ impl P2PCall {
                     )
                 })?;
 
-            if upd.constructor_id != 0xab0f6b1e {
+            let Some(PhoneUpdate::State(state)) = mtproto::phone_update(upd.inner) else {
                 continue;
-            }
-
-            if let ferogram::tl::enums::Update::PhoneCall(pc) = upd.inner {
-                match pc.phone_call {
-                    ferogram::tl::enums::PhoneCall::PhoneCall(c) if c.id == call_id => {
-                        info!(
-                            "p2p: got phoneCall for {}, {} connections",
-                            call_id,
-                            c.connections.len()
-                        );
-                        return Ok(connections_to_rtc(&c.connections));
-                    }
-                    ferogram::tl::enums::PhoneCall::Discarded(d) if d.id == call_id => {
-                        warn!(
-                            "p2p: call {} discarded after confirmCall, reason: {:?}",
-                            call_id, d.reason
-                        );
-                        return Err(TgCallsError::TransportParse(format!(
-                            "call discarded: {:?}",
-                            d.reason
-                        )));
-                    }
-                    ferogram::tl::enums::PhoneCall::Discarded(d) => {
-                        debug!("p2p: ignoring stale Discarded for call {}", d.id);
-                    }
-                    other => {
-                        debug!(
-                            "p2p: unexpected PhoneCall update while waiting for confirm: {:?}",
-                            other
-                        );
-                    }
+            };
+            match state {
+                PhoneCallState::Ready { id, servers, .. } if id == call_id => {
+                    info!(
+                        "p2p: got phoneCall for {}, {} connections",
+                        call_id,
+                        servers.len()
+                    );
+                    return Ok(servers);
+                }
+                PhoneCallState::Discarded { id, reason } if id == call_id => {
+                    warn!(
+                        "p2p: call {} discarded after confirmCall, reason: {:?}",
+                        call_id, reason
+                    );
+                    return Err(TgCallsError::TransportParse(format!(
+                        "call discarded: {:?}",
+                        reason
+                    )));
+                }
+                PhoneCallState::Discarded { id, .. } => {
+                    debug!("p2p: ignoring stale Discarded for call {}", id);
+                }
+                other => {
+                    debug!(
+                        "p2p: unexpected PhoneCall update while waiting for confirm: {:?}",
+                        other
+                    );
                 }
             }
         }

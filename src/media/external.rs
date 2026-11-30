@@ -14,14 +14,13 @@ impl Media {
         frame(Codec::Opus, false, 0, 0)
     }
 
-    /// `keyframe` must be true for keyframes (IDR for H.264), or receivers
-    /// cannot start decoding.
+    /// `keyframe` must be true for keyframes (IDR for H.264), or receivers cannot start decoding.
     pub fn video_frame(codec: Codec, keyframe: bool, width: u16, height: u16) -> FrameData {
         frame(codec, keyframe, width, height)
     }
 }
 
-/// Builder for external streams. Start with [`Media::external`].
+/// Builder for external streams.
 pub struct External(Media);
 
 impl External {

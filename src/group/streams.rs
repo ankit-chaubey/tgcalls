@@ -66,12 +66,7 @@ impl Call {
             .await?)
     }
 
-    /// Replaces everything being captured (`StreamMode::Capture`: mic,
-    /// camera, screen) or played back (`StreamMode::Playback`: where
-    /// incoming audio / video goes, e.g. a recording target) in one call.
-    /// Anything missing from `media` is removed. For changing one source
-    /// and keeping the rest, use [`crate::Call::set_audio`], [`crate::Call::set_video`]
-    /// or [`crate::Call::set_screen`].
+    /// Replaces everything being captured or played back in one call.
     pub async fn set_sources(
         &mut self,
         stream_mode: StreamMode,
@@ -83,8 +78,6 @@ impl Call {
             .await?;
         if stream_mode == StreamMode::Capture {
             self.media = media.clone();
-            // Dropping the screen source ends the share, so close the
-            // presentation connection too instead of leaving it dangling.
             if self.presentation_active && media.screen.is_none() {
                 self.stop_presentation().await?;
             }
@@ -93,8 +86,7 @@ impl Call {
         Ok(())
     }
 
-    /// Turns the camera on (`Some`), swaps it, or turns it off (`None`)
-    /// without touching the mic or screen. Works at any time while joined.
+    /// Turns the camera on (`Some`), swaps it, or turns it off (`None`) without touching the mic or screen.
     pub async fn set_video(
         &mut self,
         camera: Option<VideoDescription>,
@@ -104,8 +96,7 @@ impl Call {
         self.set_sources(StreamMode::Capture, &media).await
     }
 
-    /// Sets, swaps or removes the outgoing audio source. To silence the
-    /// mic while keeping the source, use [`crate::Call::mute`] instead.
+    /// Sets, swaps or removes the outgoing audio source.
     pub async fn set_audio(
         &mut self,
         microphone: Option<AudioDescription>,
@@ -115,8 +106,7 @@ impl Call {
         self.set_sources(StreamMode::Capture, &media).await
     }
 
-    /// Starts screen sharing (`Some`), swaps the shared source, or stops
-    /// sharing (`None`). Handles the separate presentation connection.
+    /// Starts screen sharing (`Some`), swaps the shared source, or stops sharing (`None`).
     pub async fn set_screen(
         &mut self,
         screen: Option<VideoDescription>,
@@ -145,9 +135,6 @@ impl Call {
         &self.media
     }
 
-    /// Forwards ntgcalls' state changes to Telegram, in order, and to the
-    /// event handler. ntgcalls calls back on its native thread, so the
-    /// callback only queues; a task on this runtime does the RPC.
     pub(super) fn start_state_sync(&mut self, call: tl::enums::InputGroupCall) {
         let (tx, mut rx) = mpsc::unbounded_channel::<MediaState>();
         self.ntg.on_upgrade(move |_chat_id, state| {
@@ -168,9 +155,6 @@ impl Call {
         });
     }
 
-    /// Tells Telegram the state ntgcalls has right now. Every control calls
-    /// this directly, because ntgcalls' own state callback does not fire
-    /// for every change. A push that changes nothing is skipped.
     pub(super) async fn push_media_state(&self) -> Result<(), TgCallsError> {
         let call = self.active_call.clone().ok_or(TgCallsError::NotJoined)?;
         self.sync

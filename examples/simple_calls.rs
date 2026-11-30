@@ -1,6 +1,3 @@
-// The simplest way to play audio in a group call - Calls handles join,
-// voice-chat creation, and media detection for you.
-//
 // usage: simple_calls <chat_id> <file>
 use tgcalls::Calls;
 
