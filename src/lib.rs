@@ -64,7 +64,7 @@
 //! `Playback` receives or records). See [`CallControls`] for what each slot
 //! is.
 //!
-//! [`Calls`] and [`ConferenceCalls`] take a `chat_id` first. [`Calls`] also
+//! [`Calls`] and [`ConferenceCalls`] take a chat id first (an `i64` or a [`ChatId`]). [`Calls`] also
 //! has `play`, `play_media` and `seek` for queued playback with progress,
 //! `record`, `status()` for a one-call snapshot and `chats()` for the
 //! tracked chats. Changes to a single slot keep the others, so turning
@@ -80,10 +80,11 @@
 //!
 //! # What's not here
 //!
-//! - **Automatic reconnection** - if the network degrades, [`Call`] doesn't
-//!   silently retry or fall back to a relay for you. [`Call::connection_mode`]
-//!   tells you if you've dropped to relay mode so you can react to it
-//!   yourself.
+//! - **Automatic reconnection for group calls** - if the network degrades,
+//!   [`Call`] doesn't silently retry or fall back to a relay for you.
+//!   [`Call::connection_mode`] tells you if you've dropped to relay mode so
+//!   you can react to it yourself. Conferences do rejoin on their own after
+//!   an E2E failure, see [`ConferenceEvent::Rejoined`].
 
 mod calls;
 mod conference;

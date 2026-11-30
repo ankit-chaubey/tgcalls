@@ -1,6 +1,6 @@
 [package]
 name            = "tgcalls"
-version         = "0.4.0-beta4"
+version         = "0.5.0-alpha1"
 edition         = "2021"
 authors         = ["Ankit Chaubey <ankitchaubey.dev@gmail.com>"]
 license         = "MIT OR Apache-2.0"
@@ -63,6 +63,10 @@ path = "examples/queue_calls.rs"
 [[example]]
 name = "simple_calls"
 path = "examples/simple_calls.rs"
+
+[[example]]
+name = "events_calls"
+path = "examples/events_calls.rs"
 
 [[example]]
 name = "conference_calls"

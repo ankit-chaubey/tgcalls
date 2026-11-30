@@ -34,7 +34,7 @@ Add `tgcalls` to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-tgcalls = "=0.4.0-beta4"
+tgcalls = "=0.5.0-alpha1"
 ```
 
 Before using `tgcalls`, make sure you have:
@@ -83,6 +83,32 @@ To leave the call:
 ```rust
 calls.leave(chat_id).await?;
 ```
+
+Settings go through a builder, and everything that happens in a call arrives on one stream:
+
+```rust
+let calls = Calls::builder(client)
+    .max_concurrent(50)
+    .audio(AudioQuality::HIGH)
+    .video(VideoQuality::HD_720)
+    .build();
+
+let mut events = calls.events();
+while let Some((chat, event)) = events.next().await {
+    println!("{chat}: {event:?}");
+}
+```
+
+For control over a single source, `Media::file` gives a builder: qualities, which tracks, where to start, and whether ffmpeg is involved.
+
+```rust
+let source = Media::file("clip.mkv")
+    .video(VideoQuality::FHD_1080)
+    .seek(Duration::from_secs(90));
+calls.play(chat_id, source).await?;
+```
+
+Encrypted conference calls live on the same manager, `calls.conference()`, and one-to-one calls start from `calls.p2p(user_id)`. Upgrading from `0.4`? See [MIGRATION.md](MIGRATION.md).
 
 Let's go through the [examples](https://github.com/ankit-chaubey/tgcalls/tree/main/examples) to see it in action:
 

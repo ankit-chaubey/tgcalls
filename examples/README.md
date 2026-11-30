@@ -32,6 +32,14 @@ cargo run --example simple_calls -- -1001234567890 /path/to/song.mp3
 
 If this works, everything else here will too. From here, [`call_controls`](#call_controlsrs) is the fun one, or [`group_audio_call`](#group_audio_callrs) if you want to see what `Calls` does for you under the hood.
 
+### `events_calls.rs`
+
+Builds `Calls` with its builder (concurrency limit, default audio quality) and prints every event from `calls.events()`, a stream that covers group and conference calls. The `on_event` closures still work, and both see the same events.
+
+```
+cargo run --example events_calls -- -1001234567890 /path/to/song.mp3
+```
+
 ### `group_audio_call.rs`
 
 Same idea, but with `Call` directly instead of the manager. You join, stream, and leave yourself. Use this style when you only ever deal with one chat and want full control over each step.
@@ -251,7 +259,7 @@ A short version so you don't have to dig:
 
 **`P2PCall`** is a one-to-one call with a user.
 
-**`ConferenceCall`** and **`ConferenceCalls`** are the encrypted conference versions of a single call and the manager.
+**`ConferenceCall`** and **`ConferenceCalls`** are the encrypted conference versions of a single call and the manager. You get the manager from `calls.conference()`, and registering `Calls` as middleware routes conference updates too.
 
 The controls (mute, pause, camera, screen, and so on) are named the same on all of them, so what you learn on one carries over to the rest.
 
@@ -262,6 +270,7 @@ The controls (mute, pause, camera, screen, and so on) are named the same on all 
 | Example | Type | Needs | What it does |
 |---|---|---|---|
 | `simple_calls` | `Calls` | `chat_id`, file | play a file in a voice chat |
+| `events_calls` | `Calls` | `chat_id`, file | builder settings and the event stream |
 | `group_audio_call` | `Call` | `chat_id`, file | join and stream audio |
 | `group_video_call` | `Call` | `chat_id`, file | stream video only |
 | `group_av_call` | `Call` | `chat_id`, file | stream audio and video from one file |

@@ -1,0 +1,29 @@
+# Changelog
+
+## 0.5.0-alpha1
+
+Needs ntgcalls `4.0.0-beta04`. See [MIGRATION.md](MIGRATION.md) for the renames.
+
+### Added
+
+- `Calls::builder` with `max_concurrent`, default `audio` and `video` quality, and `ffmpeg` and `ffprobe` paths.
+- `calls.events()`, one stream of group and conference events.
+- `calls.conference()` and `calls.p2p(user_id)`, so everything starts from `Calls`.
+- `ChatId`, accepted anywhere a chat id was taken.
+- `AudioQuality` and `VideoQuality` presets, and `Source` for full control over one file or URL.
+- `Media::device()` and `Media::external()` builders.
+- Conferences: auto rejoin after an E2E failure, stale participant cleanup, `rejoin`, `remove`, and the `KeyHolders`, `StaleRemoved` and `Rejoined` events.
+- `examples/events_calls.rs` and `examples/media_calls.rs`.
+
+### Changed
+
+- ntgcalls reads and decodes most files itself. ffmpeg only runs for URLs, seeking, codecs ntgcalls cannot read, and recording to formats like `.mp3`.
+- `Media` is a value type that derefs to ntgcalls' `MediaDescription`.
+- `CallEvent` is now `GroupEvent` (the old name stays as a deprecated alias).
+- Event handlers and `chats()` use `ChatId`.
+- The source is split into `mtproto/`, `ffmpeg/`, `media/`, `group/`, `conference/`, `p2p/` and `calls/`.
+
+### Removed
+
+- `play_passthrough`, `seek_passthrough`, `play_stream` and the passthrough, ogg, matroska and raw `Media` constructors.
+- `Calls::with_concurrency_limit`, and the public `ConferenceCalls::new`.
