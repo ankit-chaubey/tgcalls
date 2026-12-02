@@ -34,18 +34,23 @@ impl Media {
     }
 
     /// The audio of a file or URL.
-    pub fn audio(path: impl Into<String>) -> Self {
-        Source::new(path).audio_only().build().into()
+    pub async fn audio(path: impl Into<String>) -> Self {
+        Source::new(path).audio_only().build().await.into()
     }
 
     /// The video of a file or URL, fit into `quality`.
-    pub fn video(path: impl Into<String>, quality: VideoQuality) -> Self {
-        Source::new(path).video(quality).video_only().build().into()
+    pub async fn video(path: impl Into<String>, quality: VideoQuality) -> Self {
+        Source::new(path)
+            .video(quality)
+            .video_only()
+            .build()
+            .await
+            .into()
     }
 
     /// The audio and video of one file or URL. For separate files, combine [`Media::audio`] and [`Media::video`].
-    pub fn av(path: impl Into<String>, quality: VideoQuality) -> Self {
-        Source::new(path).video(quality).build().into()
+    pub async fn av(path: impl Into<String>, quality: VideoQuality) -> Self {
+        Source::new(path).video(quality).build().await.into()
     }
 
     /// A raw s16le PCM file in the format `quality` describes.
@@ -65,8 +70,8 @@ impl Media {
     }
 
     /// What ntgcalls finds in a file when playing it (`Capture`), or what a recording to that path would get (`Playback`).
-    pub fn info(path: &str, mode: StreamMode) -> Result<MediaInfo, TgCallsError> {
-        Ok(NTgCalls::get_media_info(path, mode)?)
+    pub async fn info(path: &str, mode: StreamMode) -> Result<MediaInfo, TgCallsError> {
+        Ok(NTgCalls::get_media_info(path, mode).await?)
     }
 
     pub fn into_raw(self) -> MediaDescription {

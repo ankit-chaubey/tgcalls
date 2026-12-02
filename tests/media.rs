@@ -2,7 +2,9 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
-use ntgcalls::{Format, MediaDescription, MediaSource, NTgCalls, StreamMode};
+use ntgcalls::{
+    AudioDescription, Format, MediaDescription, MediaSource, NTgCalls, StreamMode, VideoDescription,
+};
 use tgcalls::{AudioQuality, Media, VideoQuality};
 
 fn have_ffmpeg() -> bool {
@@ -55,8 +57,18 @@ fn cam(media: &MediaDescription) -> &ntgcalls::VideoDescription {
     media.camera.as_ref().expect("no video")
 }
 
-#[test]
-fn files_ntgcalls_reads_never_touch_ffmpeg() {
+async fn recorded_audio(path: &str) -> AudioDescription {
+    let media = Media::record_audio(path).await;
+    mic(&media).clone()
+}
+
+async fn recorded_video(path: &str) -> VideoDescription {
+    let media = Media::record_video(path, VideoQuality::HD_720).await;
+    cam(&media).clone()
+}
+
+#[tokio::test]
+async fn files_ntgcalls_reads_never_touch_ffmpeg() {
     if !have_ffmpeg() {
         return;
     }
@@ -67,7 +79,7 @@ fn files_ntgcalls_reads_never_touch_ffmpeg() {
         ("a.mp3", &["-c:a", "libmp3lame"]),
     ] {
         let path = make("direct", name, false, codecs);
-        let media = Media::audio(&path);
+        let media = Media::audio(&path).await;
         let audio = mic(&media);
         assert_eq!(audio.media_source, MediaSource::File, "{name}");
         assert_eq!(audio.format, Some(Format::Auto), "{name}");
@@ -76,13 +88,13 @@ fn files_ntgcalls_reads_never_touch_ffmpeg() {
     }
 }
 
-#[test]
-fn a_video_file_gives_both_streams_directly() {
+#[tokio::test]
+async fn a_video_file_gives_both_streams_directly() {
     if !have_ffmpeg() {
         return;
     }
     let path = make("av", "a.mkv", true, &["-c:v", "libx264", "-c:a", "libopus"]);
-    let media = Media::av(&path, VideoQuality::SD_480);
+    let media = Media::av(&path, VideoQuality::SD_480).await;
     assert_eq!(mic(&media).media_source, MediaSource::File);
     let video = cam(&media);
     assert_eq!(
@@ -92,32 +104,36 @@ fn a_video_file_gives_both_streams_directly() {
     assert_eq!((video.width, video.height, video.fps), (854, 480, 30));
 }
 
-#[test]
-fn audio_only_files_get_no_camera_and_video_only_gets_no_mic() {
+#[tokio::test]
+async fn audio_only_files_get_no_camera_and_video_only_gets_no_mic() {
     if !have_ffmpeg() {
         return;
     }
     let flac = make("tracks", "a.flac", false, &["-c:a", "flac"]);
-    assert!(Media::av(&flac, VideoQuality::HD_720).camera.is_none());
+    assert!(Media::av(&flac, VideoQuality::HD_720)
+        .await
+        .camera
+        .is_none());
     let mkv = make(
         "tracks",
         "v.mkv",
         true,
         &["-c:v", "libx264", "-c:a", "libopus"],
     );
-    let media = Media::video(&mkv, VideoQuality::HD_720);
+    let media = Media::video(&mkv, VideoQuality::HD_720).await;
     assert!(media.microphone.is_none() && media.camera.is_some());
 }
 
-#[test]
-fn quality_presets_reach_the_descriptions() {
+#[tokio::test]
+async fn quality_presets_reach_the_descriptions() {
     if !have_ffmpeg() {
         return;
     }
     let path = make("quality", "a.flac", false, &["-c:a", "flac"]);
     let media = Media::file(&path)
         .audio(AudioQuality::VOICE.bitrate(24_000))
-        .build();
+        .build()
+        .await;
     let audio = mic(&media);
     assert_eq!(
         (audio.sample_rate, audio.channel_count, audio.bitrate),
@@ -125,13 +141,13 @@ fn quality_presets_reach_the_descriptions() {
     );
 }
 
-#[test]
-fn seeking_and_forcing_use_ffmpeg() {
+#[tokio::test]
+async fn seeking_and_forcing_use_ffmpeg() {
     if !have_ffmpeg() {
         return;
     }
     let ogg = make("ffmpeg", "a.ogg", false, &["-c:a", "libopus"]);
-    let seek = Media::file(&ogg).seek(Duration::from_secs(1)).build();
+    let seek = Media::file(&ogg).seek(Duration::from_secs(1)).build().await;
     let audio = mic(&seek);
     assert_eq!(
         (audio.media_source, audio.format),
@@ -139,22 +155,25 @@ fn seeking_and_forcing_use_ffmpeg() {
     );
     assert!(audio.input.contains("-ss 1.000") && audio.input.contains("-c:a copy"));
 
-    let forced = Media::file(&ogg).ffmpeg().build();
+    let forced = Media::file(&ogg).ffmpeg().build().await;
     assert_eq!(mic(&forced).media_source, MediaSource::Shell);
 
-    let decoded = Media::file(&ogg).decode().build();
+    let decoded = Media::file(&ogg).decode().build().await;
     let audio = mic(&decoded);
     assert_eq!(audio.format, Some(Format::Pcm));
     assert!(audio.input.contains("-f s16le"));
 }
 
-#[test]
-fn seeking_a_flac_decodes_and_a_video_is_copied() {
+#[tokio::test]
+async fn seeking_a_flac_decodes_and_a_video_is_copied() {
     if !have_ffmpeg() {
         return;
     }
     let flac = make("seek", "a.flac", false, &["-c:a", "flac"]);
-    let media = Media::file(&flac).seek(Duration::from_millis(500)).build();
+    let media = Media::file(&flac)
+        .seek(Duration::from_millis(500))
+        .build()
+        .await;
     assert_eq!(mic(&media).format, Some(Format::Pcm));
 
     let mkv = make(
@@ -163,7 +182,10 @@ fn seeking_a_flac_decodes_and_a_video_is_copied() {
         true,
         &["-c:v", "libx264", "-c:a", "libopus"],
     );
-    let media = Media::file(&mkv).seek(Duration::from_millis(500)).build();
+    let media = Media::file(&mkv)
+        .seek(Duration::from_millis(500))
+        .build()
+        .await;
     let video = cam(&media);
     assert_eq!(
         (video.media_source, video.format),
@@ -172,8 +194,8 @@ fn seeking_a_flac_decodes_and_a_video_is_copied() {
     assert!(video.input.contains("-c:v copy"));
 }
 
-#[test]
-fn unsupported_video_is_decoded_to_a_fitted_i420_stream() {
+#[tokio::test]
+async fn unsupported_video_is_decoded_to_a_fitted_i420_stream() {
     if !have_ffmpeg() {
         return;
     }
@@ -183,7 +205,7 @@ fn unsupported_video_is_decoded_to_a_fitted_i420_stream() {
         true,
         &["-c:v", "mpeg4", "-c:a", "libopus"],
     );
-    let media = Media::video(&path, VideoQuality::SD_360);
+    let media = Media::video(&path, VideoQuality::SD_360).await;
     let video = cam(&media);
     assert_eq!(
         (video.media_source, video.format),
@@ -193,8 +215,8 @@ fn unsupported_video_is_decoded_to_a_fitted_i420_stream() {
     assert!(video.input.contains("scale=320:240"));
 }
 
-#[test]
-fn ffmpeg_routes_produce_what_ntgcalls_reads() {
+#[tokio::test]
+async fn ffmpeg_routes_produce_what_ntgcalls_reads() {
     if !have_ffmpeg() {
         return;
     }
@@ -204,20 +226,24 @@ fn ffmpeg_routes_produce_what_ntgcalls_reads() {
         true,
         &["-c:v", "libx264", "-c:a", "libopus"],
     );
-    let media = Media::file(&path).seek(Duration::from_millis(100)).build();
+    let media = Media::file(&path)
+        .seek(Duration::from_millis(100))
+        .build()
+        .await;
     assert_eq!(&shell(&mic(&media).input)[..4], b"OggS");
     assert_eq!(&shell(&cam(&media).input)[..4], &[0x1A, 0x45, 0xDF, 0xA3]);
 
     let raw = Media::file(&path)
         .decode()
         .video(VideoQuality::SD_360)
-        .build();
+        .build()
+        .await;
     assert_eq!(shell(&cam(&raw).input).len() % (320 * 240 * 3 / 2), 0);
 }
 
-#[test]
-fn urls_skip_probing_for_audio() {
-    let media = Media::audio("https://example.invalid/a.mp3");
+#[tokio::test]
+async fn urls_skip_probing_for_audio() {
+    let media = Media::audio("https://example.invalid/a.mp3").await;
     let audio = mic(&media);
     assert_eq!(
         (audio.media_source, audio.format),
@@ -247,11 +273,10 @@ fn raw_files_and_external_sources_say_what_they_are() {
     assert_eq!(cam(&encoded).format, Some(Format::Matroska));
 }
 
-#[test]
-fn recordings_pick_the_writer_from_the_extension() {
-    let audio = |path: &str| mic(&Media::record_audio(path)).clone();
+#[tokio::test]
+async fn recordings_pick_the_writer_from_the_extension() {
     for path in ["r.ogg", "r.opus", "r.flac", "r.wav", "r.m4a", "r.mkv"] {
-        let a = audio(path);
+        let a = recorded_audio(path).await;
         assert_eq!(
             (a.media_source, a.format),
             (MediaSource::File, Some(Format::Auto)),
@@ -259,37 +284,43 @@ fn recordings_pick_the_writer_from_the_extension() {
         );
     }
     for path in ["r.pcm", "r.raw"] {
-        let a = audio(path);
+        let a = recorded_audio(path).await;
         assert_eq!(
             (a.media_source, a.format),
             (MediaSource::File, Some(Format::Pcm)),
             "{path}"
         );
     }
-    let mp3 = audio("r.mp3");
+    let mp3 = recorded_audio("r.mp3").await;
     assert_eq!(mp3.media_source, MediaSource::Shell);
     assert!(mp3.input.contains("-i pipe:0") && mp3.input.contains("'r.mp3'"));
 
-    let video = |path: &str| cam(&Media::record_video(path, VideoQuality::HD_720)).clone();
-    assert_eq!(video("r.mkv").format, Some(Format::Auto));
-    assert_eq!(video("r.webm").media_source, MediaSource::File);
-    assert_eq!(video("r.yuv").format, Some(Format::I420));
-    assert_eq!(video("r.avi").media_source, MediaSource::Shell);
+    assert_eq!(recorded_video("r.mkv").await.format, Some(Format::Auto));
+    assert_eq!(
+        recorded_video("r.webm").await.media_source,
+        MediaSource::File
+    );
+    assert_eq!(recorded_video("r.yuv").await.format, Some(Format::I420));
+    assert_eq!(
+        recorded_video("r.avi").await.media_source,
+        MediaSource::Shell
+    );
     assert!(Media::record_screen("r.mkv", VideoQuality::HD_720)
+        .await
         .screen
         .is_some());
 }
 
-#[test]
-fn max_delay_and_bitrate_apply() {
-    let media = Media::record_audio("r.ogg").max_delay(2500);
+#[tokio::test]
+async fn max_delay_and_bitrate_apply() {
+    let media = Media::record_audio("r.ogg").await.max_delay(2500);
     assert_eq!(mic(&media).max_delay_ms, Some(2500));
     let media = Media::pcm("a.pcm", AudioQuality::HIGH).bitrate(96_000);
     assert_eq!(mic(&media).bitrate, Some(96_000));
 }
 
-#[test]
-fn media_info_comes_from_ntgcalls() {
+#[tokio::test]
+async fn media_info_comes_from_ntgcalls() {
     if !have_ffmpeg() {
         return;
     }
@@ -299,12 +330,15 @@ fn media_info_comes_from_ntgcalls() {
         true,
         &["-c:v", "libx264", "-c:a", "libopus"],
     );
-    let info = Media::info(&path, StreamMode::Capture).unwrap();
+    let info = Media::info(&path, StreamMode::Capture).await.unwrap();
     let video = info.video.unwrap();
     assert!(info.audio.unwrap().supported && video.supported);
     assert_eq!((video.width, video.height), (320, 240));
-    assert!(Media::info("/definitely/not/here.mkv", StreamMode::Capture).is_err());
+    assert!(Media::info("/definitely/not/here.mkv", StreamMode::Capture)
+        .await
+        .is_err());
     assert!(Media::info("out.flac", StreamMode::Playback)
+        .await
         .unwrap()
         .audio
         .is_some());
@@ -337,13 +371,16 @@ async fn native_ntgcalls_accepts_every_route() {
     let ntg = NTgCalls::new();
     ntg.create_call(79).await.unwrap();
 
-    let both = Media::av(&mkv, VideoQuality::SD_360);
+    let both = Media::av(&mkv, VideoQuality::SD_360).await;
     let direct = MediaDescription {
-        microphone: Media::audio(&flac).into_microphone(),
+        microphone: Media::audio(&flac).await.into_microphone(),
         ..both.into_raw()
     };
-    let seeked = Media::file(&mkv).seek(Duration::from_millis(200)).build();
-    let decoded = Media::file(&mkv).decode().build();
+    let seeked = Media::file(&mkv)
+        .seek(Duration::from_millis(200))
+        .build()
+        .await;
+    let decoded = Media::file(&mkv).decode().build().await;
     for media in [direct, seeked, decoded] {
         ntg.set_stream_sources(79, StreamMode::Capture, &media)
             .await

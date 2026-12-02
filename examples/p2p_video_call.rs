@@ -42,7 +42,7 @@ async fn main() -> Result<()> {
     let mut stream = client.stream_updates();
     let mut call = P2PCall::new(client, user_id);
 
-    let media = Media::av(&path, VideoQuality::new(width, height, fps));
+    let media = Media::av(&path, VideoQuality::new(width, height, fps)).await;
 
     println!("calling user {}...", user_id);
     let (servers, versions) = call.request(true, &mut stream).await?;

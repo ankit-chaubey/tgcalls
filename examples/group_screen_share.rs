@@ -23,7 +23,7 @@ async fn main() -> Result<()> {
 
     let mut call = Call::new(client, chat_id);
 
-    call.join(Media::audio(&audio_path)).await?;
+    call.join(Media::audio(&audio_path).await).await?;
     println!("joined group call.");
 
     let screen = Media::screen(VideoQuality::HD_720);

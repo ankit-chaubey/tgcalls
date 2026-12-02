@@ -1,11 +1,10 @@
 use std::path::Path;
 use std::time::Duration;
 
-use ntgcalls::{NTgCalls, StreamMode};
+use ntgcalls::{MediaInfo, NTgCalls, StreamMode};
 
 pub(crate) struct AudioTrack {
     pub codec: String,
-    /// ntgcalls can read this track from the file itself.
     pub native: bool,
 }
 
@@ -24,18 +23,31 @@ pub(crate) struct Info {
     pub known: bool,
 }
 
-pub(crate) fn inspect(path: &str, ffprobe: Option<&str>) -> Info {
-    native(path)
-        .or_else(|| ffprobe.and_then(|bin| crate::ffmpeg::probe(bin, path)))
-        .unwrap_or_default()
+pub(crate) async fn inspect(path: &str, ffprobe: Option<&str>) -> Info {
+    if let Some(info) = native(path).await {
+        return info;
+    }
+    let (path, bin) = (path.to_owned(), ffprobe.map(str::to_owned));
+    tokio::task::spawn_blocking(move || {
+        bin.and_then(|bin| crate::ffmpeg::probe(&bin, &path))
+            .unwrap_or_default()
+    })
+    .await
+    .expect("media probe panicked")
 }
 
-fn native(path: &str) -> Option<Info> {
+async fn native(path: &str) -> Option<Info> {
     if !Path::new(path).is_file() {
         return None;
     }
-    let info = NTgCalls::get_media_info(path, StreamMode::Capture).ok()?;
-    Some(Info {
+    NTgCalls::get_media_info(path, StreamMode::Capture)
+        .await
+        .ok()
+        .map(from_native)
+}
+
+fn from_native(info: MediaInfo) -> Info {
+    Info {
         audio: info.audio.map(|a| AudioTrack {
             native: a.supported,
             codec: a.codec,
@@ -48,7 +60,7 @@ fn native(path: &str) -> Option<Info> {
         }),
         duration: duration(info.duration_ms as f64 / 1000.0),
         known: true,
-    })
+    }
 }
 
 pub(crate) fn duration(seconds: f64) -> Option<Duration> {
@@ -59,9 +71,9 @@ pub(crate) fn duration(seconds: f64) -> Option<Duration> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn missing_file_has_no_tracks() {
-        let info = inspect("/definitely/not/here.mp3", None);
+    #[tokio::test]
+    async fn missing_file_has_no_tracks() {
+        let info = inspect("/definitely/not/here.mp3", None).await;
         assert!(info.audio.is_none() && info.video.is_none());
     }
 }

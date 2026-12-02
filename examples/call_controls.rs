@@ -50,14 +50,16 @@ async fn main() -> anyhow::Result<()> {
                 calls
                     .set_video(
                         chat_id,
-                        Media::video(&path, VideoQuality::HD_720).into_camera(),
+                        Media::video(&path, VideoQuality::HD_720)
+                            .await
+                            .into_camera(),
                     )
                     .await
             }
             "cam off" => calls.set_video(chat_id, None).await,
             "mic on" => {
                 calls
-                    .set_audio(chat_id, Media::audio(&path).into_microphone())
+                    .set_audio(chat_id, Media::audio(&path).await.into_microphone())
                     .await
             }
             "mic off" => calls.set_audio(chat_id, None).await,

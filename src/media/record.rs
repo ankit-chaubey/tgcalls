@@ -7,17 +7,18 @@ use super::*;
 
 impl Media {
     /// Records the call's incoming audio.
-    pub fn record_audio(path: impl Into<String>) -> Self {
+    pub async fn record_audio(path: impl Into<String>) -> Self {
         let path = path.into();
         let quality = AudioQuality::HIGH;
-        let microphone = match sink(&path, &["pcm", "raw"], Format::Pcm, |i| i.audio.is_some()) {
-            Some(format) => audio_file(path, quality, format),
-            None => AudioDescription {
-                media_source: MediaSource::Shell,
-                input: ffmpeg::encode_pcm(&ffmpeg::Binaries::default().ffmpeg, &path, quality),
-                ..audio_file(String::new(), quality, Format::Pcm)
-            },
-        };
+        let microphone =
+            match sink(&path, &["pcm", "raw"], Format::Pcm, |i| i.audio.is_some()).await {
+                Some(format) => audio_file(path, quality, format),
+                None => AudioDescription {
+                    media_source: MediaSource::Shell,
+                    input: ffmpeg::encode_pcm(&ffmpeg::Binaries::default().ffmpeg, &path, quality),
+                    ..audio_file(String::new(), quality, Format::Pcm)
+                },
+            };
         Self(MediaDescription {
             microphone: Some(microphone),
             ..empty()
@@ -25,24 +26,24 @@ impl Media {
     }
 
     /// Records the call's incoming camera video.
-    pub fn record_video(path: impl Into<String>, quality: VideoQuality) -> Self {
+    pub async fn record_video(path: impl Into<String>, quality: VideoQuality) -> Self {
         Self(MediaDescription {
-            camera: Some(record_video(path.into(), quality)),
+            camera: Some(record_video(path.into(), quality).await),
             ..empty()
         })
     }
 
     /// [`Media::record_video`] for an incoming screen share.
-    pub fn record_screen(path: impl Into<String>, quality: VideoQuality) -> Self {
+    pub async fn record_screen(path: impl Into<String>, quality: VideoQuality) -> Self {
         Self(MediaDescription {
-            screen: Some(record_video(path.into(), quality)),
+            screen: Some(record_video(path.into(), quality).await),
             ..empty()
         })
     }
 }
 
-fn record_video(path: String, quality: VideoQuality) -> VideoDescription {
-    match sink(&path, &["yuv", "i420"], Format::I420, |i| i.video.is_some()) {
+async fn record_video(path: String, quality: VideoQuality) -> VideoDescription {
+    match sink(&path, &["yuv", "i420"], Format::I420, |i| i.video.is_some()).await {
         Some(format) => video_file(path, quality, format),
         None => {
             let (width, height) = (
@@ -64,7 +65,7 @@ fn record_video(path: String, quality: VideoQuality) -> VideoDescription {
     }
 }
 
-fn sink(
+async fn sink(
     path: &str,
     raw: &[&str],
     raw_format: Format,
@@ -78,6 +79,7 @@ fn sink(
         return Some(raw_format);
     }
     NTgCalls::get_media_info(path, StreamMode::Playback)
+        .await
         .is_ok_and(|info| holds(&info))
         .then_some(Format::Auto)
 }

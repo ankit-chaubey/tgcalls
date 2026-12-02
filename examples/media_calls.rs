@@ -82,7 +82,7 @@ async fn main() -> anyhow::Result<()> {
                     println!("error: {e}");
                 }
             }
-            ("info", _) => match Media::info(&path, StreamMode::Capture) {
+            ("info", _) => match Media::info(&path, StreamMode::Capture).await {
                 Ok(info) => println!("{info:#?}"),
                 Err(e) => println!("error: {e}"),
             },

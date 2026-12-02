@@ -29,7 +29,9 @@ enum Route {
 ///
 /// ```no_run
 /// # use tgcalls::{Media, VideoQuality};
-/// let media = Media::file("clip.mkv").video(VideoQuality::FHD_1080).build();
+/// # async fn example() {
+/// let media = Media::file("clip.mkv").video(VideoQuality::FHD_1080).build().await;
+/// # }
 /// ```
 #[derive(Clone)]
 pub struct Source {
@@ -117,27 +119,19 @@ impl Source {
         self
     }
 
-    /// Builds the media now.
-    pub fn build(&self) -> MediaDescription {
-        self.plan(&inspect(
-            &self.path,
-            (self.tracks != Tracks::Audio)
-                .then(|| self.tools().ffprobe.clone())
-                .as_deref(),
-        ))
+    /// Looks at the file and builds the media.
+    pub async fn build(&self) -> MediaDescription {
+        let ffprobe = (self.tracks != Tracks::Audio).then(|| self.tools().ffprobe);
+        self.plan(&inspect(&self.path, ffprobe.as_deref()).await)
     }
 
-    /// [`Source::build`] off the async runtime, with the duration.
+    /// [`Source::build`], with the duration.
     pub async fn resolve(self) -> Resolved {
-        tokio::task::spawn_blocking(move || {
-            let info = inspect(&self.path, Some(&self.tools().ffprobe));
-            Resolved {
-                media: self.plan(&info),
-                duration: info.duration,
-            }
-        })
-        .await
-        .expect("media probe panicked")
+        let info = inspect(&self.path, Some(&self.tools().ffprobe)).await;
+        Resolved {
+            media: self.plan(&info),
+            duration: info.duration,
+        }
     }
 
     fn plan(&self, info: &Info) -> MediaDescription {

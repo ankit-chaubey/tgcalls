@@ -100,12 +100,8 @@ async fn main() -> anyhow::Result<()> {
     println!("waiting for {invitee} to actually join before streaming (Ctrl+C to give up)...");
     joined_rx.recv().await;
 
-    conference
-        .set_sources(
-            StreamMode::Capture,
-            &Media::av(&path, VideoQuality::new(width, height, fps)),
-        )
-        .await?;
+    let media = Media::av(&path, VideoQuality::new(width, height, fps)).await;
+    conference.set_sources(StreamMode::Capture, &media).await?;
     println!("{invitee} joined, now streaming {width}x{height} @ {fps}fps: {path}");
 
     println!("press Enter to hang up.");

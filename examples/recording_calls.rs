@@ -35,7 +35,9 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
-    calls.record(chat_id, Media::record_audio(&output)).await?;
+    calls
+        .record(chat_id, Media::record_audio(&output).await)
+        .await?;
     println!("Recording {chat_id}'s audio to {output} for {seconds}s...");
 
     tokio::time::sleep(std::time::Duration::from_secs(seconds)).await;

@@ -76,8 +76,9 @@ async fn main() -> anyhow::Result<()> {
 
     println!("waiting for {invitee} to actually join before streaming (Ctrl+C to give up)...");
     joined_rx.recv().await;
+    let media = Media::audio(&path).await;
     conferences
-        .set_sources(chat_id, StreamMode::Capture, &Media::audio(&path))
+        .set_sources(chat_id, StreamMode::Capture, &media)
         .await?;
     println!("{invitee} joined, now streaming {path}");
 

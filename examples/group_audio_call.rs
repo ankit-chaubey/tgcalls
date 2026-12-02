@@ -24,7 +24,7 @@ async fn main() -> anyhow::Result<()> {
     let mut call = Call::new(client, chat_id);
 
     println!("Joining voice chat in {}...", chat_id);
-    call.join(Media::audio(&path)).await?;
+    call.join(Media::audio(&path).await).await?;
     println!("Streaming: {}", path);
     println!("Press Ctrl+C to stop.  (RUST_LOG=debug for verbose output)");
 

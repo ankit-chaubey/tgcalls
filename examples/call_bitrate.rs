@@ -32,7 +32,7 @@ async fn main() -> anyhow::Result<()> {
     let calls = Calls::new(client);
     calls.on_event(|chat, event| println!("[{chat}] {event:?}"));
 
-    let media = Media::audio(&path).bitrate(bitrate);
+    let media = Media::audio(&path).await.bitrate(bitrate);
     calls.play_media(chat_id, media).await?;
     println!("Playing {path} at {bitrate} bps. Type a new bitrate, or quit.");
 
@@ -55,6 +55,7 @@ async fn main() -> anyhow::Result<()> {
             continue;
         };
         let mic = Media::audio(&path)
+            .await
             .bitrate(bps)
             .into_microphone()
             .expect("audio has a microphone");

@@ -2,7 +2,7 @@
 
 ## 0.5.0-alpha1
 
-Needs ntgcalls `4.0.0-beta04`. See [MIGRATION.md](MIGRATION.md) for the renames.
+Needs ntgcalls `4.0.0-beta05`. See [MIGRATION.md](MIGRATION.md) for the renames.
 
 ### Added
 
@@ -14,6 +14,7 @@ Needs ntgcalls `4.0.0-beta04`. See [MIGRATION.md](MIGRATION.md) for the renames.
 - `Media::device()` and `Media::external()` builders.
 - Conferences: auto rejoin after an E2E failure, stale participant cleanup, `rejoin`, `remove`, and the `KeyHolders`, `StaleRemoved` and `Rejoined` events.
 - `examples/events_calls.rs` and `examples/media_calls.rs`.
+- `Media::info(path, mode)`, an async look at what ntgcalls finds in a file or would record to a path.
 - `P2PCall::custom_parameters`, a JSON string passed to ntgcalls on connect, such as SCTP timer overrides.
 
 ### Changed
@@ -22,6 +23,7 @@ Needs ntgcalls `4.0.0-beta04`. See [MIGRATION.md](MIGRATION.md) for the renames.
 - `Media` is a value type that derefs to ntgcalls' `MediaDescription`.
 - `CallEvent` is now `GroupEvent` (the old name stays as a deprecated alias).
 - Event handlers and `chats()` use `ChatId`.
+- ntgcalls `4.0.0-beta05` made `get_media_info` async, so everything that looks inside a file is async too: `Source::build`, `Media::audio`, `video`, `av`, `record_audio`, `record_video` and `record_screen`.
 - Raw Telegram updates are classified in one place, `mtproto/updates.rs`.
 - The source is split into `mtproto/`, `ffmpeg/`, `media/`, `group/`, `conference/`, `p2p/` and `calls/`.
 

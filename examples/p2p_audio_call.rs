@@ -26,7 +26,7 @@ async fn main() -> Result<()> {
 
     let mut stream = client.stream_updates();
     let mut call = P2PCall::new(client, user_id);
-    let media = Media::audio(&path);
+    let media = Media::audio(&path).await;
 
     println!("calling user {}...", user_id);
     let (servers, versions) = call.request(false, &mut stream).await?;
