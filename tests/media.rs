@@ -12,6 +12,13 @@ fn have_ffmpeg() -> bool {
         && Command::new("ffprobe").arg("-version").output().is_ok()
 }
 
+fn have_encoder(name: &str) -> bool {
+    Command::new("ffmpeg")
+        .args(["-hide_banner", "-encoders"])
+        .output()
+        .is_ok_and(|out| String::from_utf8_lossy(&out.stdout).contains(name))
+}
+
 fn make(dir: &str, name: &str, video: bool, codecs: &[&str]) -> String {
     let dir: PathBuf = std::env::temp_dir().join(format!("tgcalls-{dir}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -213,6 +220,39 @@ async fn unsupported_video_is_decoded_to_a_fitted_i420_stream() {
     );
     assert_eq!((video.width, video.height), (320, 240));
     assert!(video.input.contains("scale=320:240"));
+}
+
+#[tokio::test]
+async fn h265_plays_directly_and_is_copied_when_seeking() {
+    if !have_ffmpeg() || !have_encoder("libx265") {
+        return;
+    }
+    let path = make(
+        "hevc",
+        "h.mkv",
+        true,
+        &["-c:v", "libx265", "-c:a", "libopus"],
+    );
+    let media = Media::video(&path, VideoQuality::SD_480).await;
+    assert_eq!(cam(&media).media_source, MediaSource::File);
+
+    let seeked = Media::file(&path)
+        .video_only()
+        .seek(Duration::from_millis(200))
+        .build()
+        .await;
+    let video = cam(&seeked);
+    assert_eq!(video.format, Some(Format::Matroska));
+    assert!(video.input.contains("-c:v copy"));
+
+    let ntg = NTgCalls::new();
+    ntg.create_call(80).await.unwrap();
+    for media in [media.into_raw(), seeked] {
+        ntg.set_stream_sources(80, StreamMode::Capture, &media)
+            .await
+            .unwrap();
+        assert!(!ntg.get_state(80).await.unwrap().video_stopped);
+    }
 }
 
 #[tokio::test]

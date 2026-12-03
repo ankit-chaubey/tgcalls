@@ -8,12 +8,12 @@
 //! # Where ffmpeg is needed
 //!
 //! ntgcalls reads and decodes most media itself and forwards Opus, H.264,
-//! VP8, VP9 and AV1 as they are. ffmpeg is a fallback, not the default.
+//! VP8, VP9, AV1 and H.265 as they are. ffmpeg is a fallback, not the default.
 //!
 //! | You have | Use | ffmpeg |
 //! |---|---|---|
 //! | A local audio or video file ntgcalls can read | `Calls::play`, `Media::audio` / `video` / `av` / `file` | no |
-//! | A URL, a codec ntgcalls cannot read, or a seek | the same calls | yes, copying the stream when it is already Opus, H.264, VP8, VP9 or AV1 |
+//! | A URL, a codec ntgcalls cannot read, or a seek | the same calls | yes, copying the stream when it is already Opus, H.264, H.265, VP8, VP9 or AV1 |
 //! | Raw PCM or I420 file | `Media::pcm` / `i420` | no |
 //! | Your own Opus packets or encoded frames | `Media::external().opus_audio(..)` / `.encoded_video(..)` | no |
 //! | Your own raw PCM or I420 frames | `Media::external().audio(..)` / `.video(..)` | no |

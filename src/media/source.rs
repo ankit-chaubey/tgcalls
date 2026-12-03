@@ -6,7 +6,7 @@ use super::info::{inspect, AudioTrack, Info, VideoTrack};
 use super::quality::{AudioQuality, VideoQuality};
 use crate::ffmpeg::{self, Binaries};
 
-const COPYABLE_VIDEO: [&str; 4] = ["h264", "vp8", "vp9", "av1"];
+const COPYABLE_VIDEO: [&str; 5] = ["h264", "hevc", "vp8", "vp9", "av1"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tracks {
@@ -25,7 +25,7 @@ enum Route {
 /// A file or URL to play, and how. ntgcalls reads and decodes the file itself
 /// when it can; ffmpeg only runs for what it cannot read, a URL, or a seek,
 /// and then copies the stream untouched when it is already Opus, H.264, VP8,
-/// VP9 or AV1.
+/// VP9, AV1 or H.265.
 ///
 /// ```no_run
 /// # use tgcalls::{Media, VideoQuality};
