@@ -97,7 +97,7 @@ name = "media_calls"
 path = "examples/media_calls.rs"
 
 [dependencies]
-ferogram     = "0.6.7"
+ferogram     = "0.6.8"
 ntgcalls     = "=4.0.0-beta07"
 ntgcalls-sys = "=4.0.0-beta07"
 tokio        = { version = "1.23.1", features = ["full"] }
