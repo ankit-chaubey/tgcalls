@@ -58,7 +58,7 @@ cd tgcalls
 export API_ID=123456
 export API_HASH=your_api_hash_here
 
-cargo run --example group_audio_call -- -1001234567890 /path/to/song.mp3
+cargo run --example group_audio_call -- -1001234567890 /path/to/song.opus
 ```
 
 On the first run, you'll be asked to sign in with your phone number and login code. Your session is then saved locally, so you only need to authenticate once.
@@ -108,7 +108,7 @@ let source = Media::file("clip.mkv")
 calls.play(chat_id, source).await?;
 ```
 
-Encrypted conference calls live on the same manager, `calls.conference()`, and one-to-one calls start from `calls.p2p(user_id)`. Upgrading from `0.4.0-beta3`? See [MIGRATION.md](MIGRATION.md).
+Encrypted conference calls live on the same manager, `calls.conference()`, and one-to-one calls start from `calls.p2p(user_id)`. Upgrading from `0.3.0`, `0.4.0-beta3`? See [MIGRATION.md](MIGRATION.md).
 
 Let's go through the [examples](https://github.com/ankit-chaubey/tgcalls/tree/main/examples) to see it in action:
 
@@ -125,10 +125,9 @@ Video and screen share follow the same pattern, `Media::video`, `Media::av`, and
 TgCalls wouldn't exist without these projects and the people behind them.
 
 * <b><a href="https://github.com/ankit-chaubey">@ankit-chaubey</a>
-    * Creator of [TgCalls](https://github.com/ankit-chaubey/tgcalls) and [Ferogram](https://github.com/ankit-chaubey/ferogram)
+    * For [TgCalls](https://github.com/ankit-chaubey/tgcalls) and [Ferogram](https://github.com/ankit-chaubey/ferogram)
 
-* <b><a href="https://github.com/Laky-64">@Laky-64</a>
-    * Creator of [NTgCalls](https://github.com/pytgcalls/ntgcalls)
+* <b><a href="https://github.com/Laky-64">@Laky-64</a> for [NTgCalls](https://github.com/pytgcalls/ntgcalls)
 
 ## License
 
