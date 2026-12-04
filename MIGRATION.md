@@ -1,6 +1,6 @@
 # Migrating from 0.4 to 0.5
 
-This covers everything that changed since `0.4.0-beta3`, the last version on crates.io before `0.5.0-alpha1`. Most of it is renames, and the compiler will point at each one.
+This covers everything that changed from `0.4.0-beta3` up to the final `0.4.0` stable, and on to `0.5.0-alpha1`. It reads the same whichever of those you are on. Most of it is renames, and the compiler will point at each one.
 
 You need ntgcalls `4.0.0-beta07`. tgcalls pins it, so `cargo update` is enough.
 
