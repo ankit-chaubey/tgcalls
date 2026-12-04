@@ -2,7 +2,7 @@
 
 This covers everything that changed since `0.4.0-beta3`, the last version on crates.io before `0.5.0-alpha1`. Most of it is renames, and the compiler will point at each one.
 
-You need ntgcalls `4.0.0-beta06`. tgcalls pins it, so `cargo update` is enough.
+You need ntgcalls `4.0.0-beta07`. tgcalls pins it, so `cargo update` is enough.
 
 ## Playing media
 

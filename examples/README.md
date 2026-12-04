@@ -118,7 +118,7 @@ cargo run --example call_bitrate -- -1001234567890 /path/to/song.mp3 64000
 
 A rough guide: 24000 to 32000 is fine for voice, 64000 is good for music, 128000 and up is high quality. Changing it swaps the microphone source, so the track restarts from the beginning.
 
-> Needs ntgcalls `3.1.0-alpha01` or newer. This version of tgcalls pins `4.0.0-beta06`.
+> Needs ntgcalls `3.1.0-alpha01` or newer. This version of tgcalls pins `4.0.0-beta07`.
 
 ### `media_calls.rs`
 
@@ -245,7 +245,7 @@ The chat side of a conference. Starts one, rings a user, then prints every messa
 cargo run --example conference_messages -- -1001234567890 123456789
 ```
 
-> Like [`call_messages`](#call_messagesrs), this needs the manager registered as middleware on a `Dispatcher`, which the example already does. Needs ntgcalls `3.1.0-beta01` or newer. This version of tgcalls pins `4.0.0-beta06`.
+> Like [`call_messages`](#call_messagesrs), this needs the manager registered as middleware on a `Dispatcher`, which the example already does. Needs ntgcalls `3.1.0-beta01` or newer. This version of tgcalls pins `4.0.0-beta07`.
 
 ---
 

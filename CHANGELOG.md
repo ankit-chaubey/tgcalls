@@ -2,7 +2,7 @@
 
 ## 0.5.0-alpha1
 
-Needs ntgcalls `4.0.0-beta06`. See [MIGRATION.md](MIGRATION.md) for the renames.
+Needs ntgcalls `4.0.0-beta07`. See [MIGRATION.md](MIGRATION.md) for the renames.
 
 ### Added
 
@@ -17,6 +17,7 @@ Needs ntgcalls `4.0.0-beta06`. See [MIGRATION.md](MIGRATION.md) for the renames.
 - `Media::info(path, mode)`, an async look at what ntgcalls finds in a file or would record to a path.
 - H.265 files play directly, and ffmpeg copies H.265 untouched when it has to (seek, URL). Needs ntgcalls `4.0.0-beta06`.
 - `P2PCall::custom_parameters`, a JSON string passed to ntgcalls on connect, such as SCTP timer overrides.
+- Group calls now send H.264 and AV1 files straight through as well (only VP8 before), and hardware decoders and encoders cover AV1, VP8 and VP9. All of it is inside ntgcalls, so there is nothing to change. Needs ntgcalls `4.0.0-beta07`.
 
 ### Changed
 
@@ -24,7 +25,7 @@ Needs ntgcalls `4.0.0-beta06`. See [MIGRATION.md](MIGRATION.md) for the renames.
 - `Media` is a value type that derefs to ntgcalls' `MediaDescription`.
 - `CallEvent` is now `GroupEvent` (the old name stays as a deprecated alias).
 - Event handlers and `chats()` use `ChatId`.
-- ntgcalls `4.0.0-beta06` made `get_media_info` async, so everything that looks inside a file is async too: `Source::build`, `Media::audio`, `video`, `av`, `record_audio`, `record_video` and `record_screen`.
+- ntgcalls `4.0.0-beta05` made `get_media_info` async, so everything that looks inside a file is async too: `Source::build`, `Media::audio`, `video`, `av`, `record_audio`, `record_video` and `record_screen`.
 - Raw Telegram updates are classified in one place, `mtproto/updates.rs`.
 - The source is split into `mtproto/`, `ffmpeg/`, `media/`, `group/`, `conference/`, `p2p/` and `calls/`.
 
