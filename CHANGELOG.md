@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.5.0-alpha1
+## 0.4.0
 
-Everything since `0.4.0-beta3`, and the same from the final `0.4.0` stable. Needs ntgcalls `4.0.0-beta07`. See [MIGRATION.md](MIGRATION.md) for the renames.
+Everything since `0.4.0-beta3`. Needs ntgcalls `4.0.0-beta07`. See [MIGRATION.md](MIGRATION.md) for the renames.
 
 ### Added
 

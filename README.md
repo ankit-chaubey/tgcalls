@@ -34,7 +34,7 @@ Add `tgcalls` to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-tgcalls = "=0.5.0-alpha1"
+tgcalls = "=0.4.0"
 ```
 
 Before using `tgcalls`, make sure you have:
@@ -108,7 +108,7 @@ let source = Media::file("clip.mkv")
 calls.play(chat_id, source).await?;
 ```
 
-Encrypted conference calls live on the same manager, `calls.conference()`, and one-to-one calls start from `calls.p2p(user_id)`. Upgrading from `0.4`? See [MIGRATION.md](MIGRATION.md).
+Encrypted conference calls live on the same manager, `calls.conference()`, and one-to-one calls start from `calls.p2p(user_id)`. Upgrading from `0.4.0-beta3`? See [MIGRATION.md](MIGRATION.md).
 
 Let's go through the [examples](https://github.com/ankit-chaubey/tgcalls/tree/main/examples) to see it in action:
 
