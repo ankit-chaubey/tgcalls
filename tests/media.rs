@@ -3,9 +3,10 @@ use std::process::Command;
 use std::time::Duration;
 
 use ntgcalls::{
-    AudioDescription, Format, MediaDescription, MediaSource, NTgCalls, StreamMode, VideoDescription,
+    AudioDescription, Format, HdrMapping, MediaDescription, MediaSource, NTgCalls, StreamMode,
+    VideoDescription,
 };
-use tgcalls::{AudioQuality, Media, VideoQuality};
+use tgcalls::{Acceleration, AudioQuality, Media, VideoQuality};
 
 fn have_ffmpeg() -> bool {
     Command::new("ffmpeg").arg("-version").output().is_ok()
@@ -146,6 +147,58 @@ async fn quality_presets_reach_the_descriptions() {
         (audio.sample_rate, audio.channel_count, audio.bitrate),
         (48_000, 1, Some(24_000))
     );
+}
+
+#[tokio::test]
+async fn acceleration_is_left_to_ntgcalls_unless_asked_for() {
+    if !have_ffmpeg() {
+        return;
+    }
+    let path = make(
+        "accel",
+        "a.mkv",
+        true,
+        &["-c:v", "libx264", "-c:a", "libopus"],
+    );
+    let plain = Media::av(&path, VideoQuality::SD_480).await;
+    let video = cam(&plain);
+    assert_eq!((video.decoder.as_str(), video.encoder.as_str()), ("", ""));
+    assert_eq!((video.hdr, video.adaptive_fps), (None, None));
+
+    let gpu = Acceleration::new()
+        .decoder("cuda:0")
+        .encoder("software")
+        .hdr(HdrMapping::Cpu)
+        .adaptive_fps(false);
+    for source in [
+        Media::file(&path).video(VideoQuality::SD_480),
+        Media::file(&path)
+            .video(VideoQuality::SD_480)
+            .seek(Duration::from_secs(1)),
+        Media::file(&path).video(VideoQuality::SD_480).decode(),
+    ] {
+        let media = source.acceleration(gpu.clone()).build().await;
+        let video = cam(&media);
+        assert_eq!(
+            (video.decoder.as_str(), video.encoder.as_str()),
+            ("cuda:0", "software")
+        );
+        assert_eq!(
+            (video.hdr, video.adaptive_fps),
+            (Some(HdrMapping::Cpu), Some(false))
+        );
+    }
+
+    let software = Media::file(&path)
+        .acceleration(Acceleration::software())
+        .build()
+        .await;
+    let video = cam(&software);
+    assert_eq!(
+        (video.decoder.as_str(), video.encoder.as_str()),
+        ("software", "software")
+    );
+    assert_eq!(mic(&software).media_source, MediaSource::File);
 }
 
 #[tokio::test]
@@ -421,7 +474,11 @@ async fn native_ntgcalls_accepts_every_route() {
         .build()
         .await;
     let decoded = Media::file(&mkv).decode().build().await;
-    for media in [direct, seeked, decoded] {
+    let software = Media::file(&mkv)
+        .acceleration(Acceleration::software().hdr(HdrMapping::Off))
+        .build()
+        .await;
+    for media in [direct, seeked, decoded, software] {
         ntg.set_stream_sources(79, StreamMode::Capture, &media)
             .await
             .unwrap();

@@ -2,7 +2,7 @@
 
 ## 0.4.0
 
-Everything since `0.4.0-beta4`. Needs ntgcalls `4.0.0-beta07`. See [MIGRATION.md](MIGRATION.md) for the renames.
+Everything since `0.4.0-beta4`. Needs ntgcalls `4.0.0-beta08`. See [MIGRATION.md](MIGRATION.md) for the renames.
 
 ### Added
 
@@ -18,6 +18,8 @@ Everything since `0.4.0-beta4`. Needs ntgcalls `4.0.0-beta07`. See [MIGRATION.md
 - H.265 files play directly, and ffmpeg copies H.265 untouched when it has to (seek, URL). Needs ntgcalls `4.0.0-beta06`.
 - `P2PCall::custom_parameters`, a JSON string passed to ntgcalls on connect, such as SCTP timer overrides.
 - Group calls now send H.264 and AV1 files straight through as well (only VP8 before), and hardware decoders and encoders cover AV1, VP8 and VP9. All of it is inside ntgcalls, so there is nothing to change. Needs ntgcalls `4.0.0-beta07`.
+- `Acceleration` and `Source::acceleration`, to pick the GPU that decodes and re-encodes one video, force software, choose how HDR is mapped, and turn off the adaptive frame rate. `HdrMapping` and `GpuInfo` are re-exported.
+- ntgcalls `4.0.0-beta08` re-encodes video in real time, follows the call bandwidth by default, tone maps HDR on the GPU, and reads containers ahead on its own thread. Nothing to change for this either. Needs ntgcalls `4.0.0-beta08`.
 
 ### Changed
 

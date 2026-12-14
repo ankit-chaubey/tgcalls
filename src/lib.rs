@@ -58,7 +58,9 @@ pub use error::TgCallsError;
 pub use ffmpeg::Binaries;
 pub use group::{Call, CallState, GroupEvent, ParticipantAction};
 pub use id::ChatId;
-pub use media::{AudioQuality, Devices, External, Media, Resolved, Source, VideoQuality};
+pub use media::{
+    Acceleration, AudioQuality, Devices, External, Media, Resolved, Source, VideoQuality,
+};
 
 #[deprecated(note = "renamed to GroupEvent")]
 pub type CallEvent = GroupEvent;
@@ -67,9 +69,9 @@ pub use p2p::{P2PCall, P2PCallState, P2PEvent};
 
 pub use ntgcalls::{
     AudioDescription, AudioInfo, AuthParams, CallType, Codec, ConnectionMode, DeviceInfo, DhConfig,
-    Format, FrameData, MediaDescription, MediaDevices, MediaInfo, MediaSegmentPartStatus,
-    MediaSource, MediaState, NTgCalls, RTCServer, SsrcGroup, StreamDevice, StreamMode,
-    StreamStatus, StreamType, VideoDescription, VideoInfo,
+    Format, FrameData, GpuInfo, HdrMapping, MediaDescription, MediaDevices, MediaInfo,
+    MediaSegmentPartStatus, MediaSource, MediaState, NTgCalls, RTCServer, SsrcGroup, StreamDevice,
+    StreamMode, StreamStatus, StreamType, VideoDescription, VideoInfo,
 };
 
 /// Round-trip time to the native ntgcalls layer, in milliseconds.

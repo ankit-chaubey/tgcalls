@@ -2,8 +2,10 @@ use std::time::Duration;
 
 use ntgcalls::{AudioDescription, Format, MediaDescription, MediaSource, VideoDescription};
 
+use super::acceleration::Acceleration;
 use super::info::{inspect, AudioTrack, Info, VideoTrack};
 use super::quality::{AudioQuality, VideoQuality};
+use super::video;
 use crate::ffmpeg::{self, Binaries};
 
 const COPYABLE_VIDEO: [&str; 5] = ["h264", "hevc", "vp8", "vp9", "av1"];
@@ -40,6 +42,7 @@ pub struct Source {
     route: Route,
     audio: Option<AudioQuality>,
     video: Option<VideoQuality>,
+    acceleration: Acceleration,
     binaries: Option<Binaries>,
     offset: Duration,
 }
@@ -58,6 +61,7 @@ impl Source {
             route: Route::Auto,
             audio: None,
             video: None,
+            acceleration: Acceleration::default(),
             binaries: None,
             offset: Duration::ZERO,
         }
@@ -70,6 +74,12 @@ impl Source {
 
     pub fn video(mut self, quality: VideoQuality) -> Self {
         self.video = Some(quality);
+        self
+    }
+
+    /// Picks where the video is decoded and re-encoded.
+    pub fn acceleration(mut self, acceleration: Acceleration) -> Self {
+        self.acceleration = acceleration;
         self
     }
 
@@ -186,17 +196,14 @@ impl Source {
     }
 
     fn video_stream(&self, track: Option<&VideoTrack>) -> VideoDescription {
+        self.acceleration.apply(self.video_source(track))
+    }
+
+    fn video_source(&self, track: Option<&VideoTrack>) -> VideoDescription {
         let quality = self.video.unwrap_or_default();
         let bin = self.tools().ffmpeg;
-        let encoded = |media_source, format, input| VideoDescription {
-            media_source,
-            width: quality.width,
-            height: quality.height,
-            fps: quality.fps,
-            input,
-            keep_open: false,
-            format: Some(format),
-        };
+        let encoded =
+            |media_source, format, input| video(media_source, quality, input, false, Some(format));
         match track {
             Some(t) if t.native && self.direct() => {
                 encoded(MediaSource::File, Format::Auto, self.path.clone())
@@ -218,15 +225,13 @@ impl Source {
                     ),
                     |t| quality.fit(t.width, t.height),
                 );
-                VideoDescription {
-                    media_source: MediaSource::Shell,
-                    width: width as i16,
-                    height: height as i16,
-                    fps: quality.fps,
-                    input: ffmpeg::i420(&bin, &self.path, self.offset, width, height, quality.fps),
-                    keep_open: false,
-                    format: Some(Format::I420),
-                }
+                video(
+                    MediaSource::Shell,
+                    VideoQuality::new(width as i16, height as i16, quality.fps),
+                    ffmpeg::i420(&bin, &self.path, self.offset, width, height, quality.fps),
+                    false,
+                    Some(Format::I420),
+                )
             }
         }
     }

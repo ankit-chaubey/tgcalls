@@ -1,6 +1,4 @@
-use ntgcalls::{
-    AudioDescription, DeviceInfo, Format, MediaDevices, MediaSource, NTgCalls, VideoDescription,
-};
+use ntgcalls::{AudioDescription, DeviceInfo, Format, MediaDevices, MediaSource, NTgCalls};
 
 use super::*;
 
@@ -35,28 +33,24 @@ impl Devices {
     }
 
     pub fn camera(mut self, device: &DeviceInfo, quality: VideoQuality) -> Self {
-        self.0 .0.camera = Some(VideoDescription {
-            media_source: MediaSource::Device,
-            width: quality.width,
-            height: quality.height,
-            fps: quality.fps,
-            input: device.metadata.clone(),
-            keep_open: true,
-            format: None,
-        });
+        self.0 .0.camera = Some(video(
+            MediaSource::Device,
+            quality,
+            device.metadata.clone(),
+            true,
+            None,
+        ));
         self
     }
 
     pub fn screen(mut self, quality: VideoQuality) -> Self {
-        self.0 .0.screen = Some(VideoDescription {
-            media_source: MediaSource::Desktop,
-            width: quality.width,
-            height: quality.height,
-            fps: quality.fps,
-            input: String::new(),
-            keep_open: false,
-            format: None,
-        });
+        self.0 .0.screen = Some(video(
+            MediaSource::Desktop,
+            quality,
+            String::new(),
+            false,
+            None,
+        ));
         self
     }
 

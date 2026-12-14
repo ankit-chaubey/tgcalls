@@ -1,5 +1,6 @@
 //! Media sources: files, URLs, devices, raw and external frames, and recordings.
 
+mod acceleration;
 mod devices;
 mod external;
 pub(crate) mod info;
@@ -18,6 +19,7 @@ use ntgcalls::{
 use crate::error::TgCallsError;
 use crate::ffmpeg;
 
+pub use acceleration::Acceleration;
 pub use devices::Devices;
 pub use external::External;
 pub use quality::{AudioQuality, VideoQuality};
@@ -173,14 +175,28 @@ fn audio_file(path: String, quality: AudioQuality, format: Format) -> AudioDescr
     }
 }
 
-fn video_file(path: String, quality: VideoQuality, format: Format) -> VideoDescription {
+fn video(
+    media_source: MediaSource,
+    quality: VideoQuality,
+    input: String,
+    keep_open: bool,
+    format: Option<Format>,
+) -> VideoDescription {
     VideoDescription {
-        media_source: MediaSource::File,
+        media_source,
         width: quality.width,
         height: quality.height,
         fps: quality.fps,
-        input: path,
-        keep_open: false,
-        format: Some(format),
+        input,
+        keep_open,
+        format,
+        decoder: String::new(),
+        encoder: String::new(),
+        hdr: None,
+        adaptive_fps: None,
     }
+}
+
+fn video_file(path: String, quality: VideoQuality, format: Format) -> VideoDescription {
+    video(MediaSource::File, quality, path, false, Some(format))
 }

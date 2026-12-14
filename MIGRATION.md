@@ -2,7 +2,7 @@
 
 This covers everything that changed since `0.4.0-beta3`, the last beta before the stable `0.4.0`. Most of it is renames, and the compiler will point at each one.
 
-You need ntgcalls `4.0.0-beta07`. tgcalls pins it, so `cargo update` is enough.
+You need ntgcalls `4.0.0-beta08`. tgcalls pins it, so `cargo update` is enough.
 
 ## Playing media
 
@@ -82,6 +82,10 @@ dp.middleware(calls.clone());
 Registering `Calls` as middleware routes conference updates too, so you do not register `ConferenceCalls` separately. One to one calls start from `calls.p2p(user_id)`, which returns a `P2PCall` you drive as before.
 
 New in conferences: auto rejoin after an E2E failure, stale participant cleanup, `rejoin()`, `remove(user_ids, only_left)`, and the events `KeyHolders`, `StaleRemoved` and `Rejoined`. The first two are always on.
+
+## Building a `VideoDescription` by hand
+
+ntgcalls `4.0.0-beta08` added four fields to it: `decoder`, `encoder`, `hdr` and `adaptive_fps`. If you fill the struct in yourself, add them (`String::new()`, `String::new()`, `None`, `None` keep the old behaviour). If you go through `Media` or `Source`, there is nothing to do, and `Source::acceleration` sets them for you.
 
 ## Inside the crate
 
