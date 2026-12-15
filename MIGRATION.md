@@ -1,6 +1,6 @@
-# Migrating from 0.4.0-beta3 to 0.4.0
+# Migrating to 0.4.0-rc1
 
-This covers everything that changed since `0.4.0-beta3`, the last beta before the stable `0.4.0`. Most of it is renames, and the compiler will point at each one.
+This covers everything that changed since `0.4.0-beta3`. Most of it is renames, and the compiler will point at each one.
 
 You need ntgcalls `4.0.0-rc01`. tgcalls pins it, so `cargo update` is enough.
 

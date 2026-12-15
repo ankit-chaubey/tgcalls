@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0
+## 0.4.0-rc1
 
 Everything since `0.4.0-beta4`. Needs ntgcalls `4.0.0-rc01`. See [MIGRATION.md](MIGRATION.md) for the renames.
 
