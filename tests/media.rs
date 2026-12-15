@@ -162,7 +162,10 @@ async fn acceleration_is_left_to_ntgcalls_unless_asked_for() {
     );
     let plain = Media::av(&path, VideoQuality::SD_480).await;
     let video = cam(&plain);
-    assert_eq!((video.decoder.as_str(), video.encoder.as_str()), ("", ""));
+    assert_eq!(
+        (video.decoder.as_deref(), video.encoder.as_deref()),
+        (None, None)
+    );
     assert_eq!((video.hdr, video.adaptive_fps), (None, None));
 
     let gpu = Acceleration::new()
@@ -180,8 +183,8 @@ async fn acceleration_is_left_to_ntgcalls_unless_asked_for() {
         let media = source.acceleration(gpu.clone()).build().await;
         let video = cam(&media);
         assert_eq!(
-            (video.decoder.as_str(), video.encoder.as_str()),
-            ("cuda:0", "software")
+            (video.decoder.as_deref(), video.encoder.as_deref()),
+            (Some("cuda:0"), Some("software"))
         );
         assert_eq!(
             (video.hdr, video.adaptive_fps),
@@ -195,10 +198,18 @@ async fn acceleration_is_left_to_ntgcalls_unless_asked_for() {
         .await;
     let video = cam(&software);
     assert_eq!(
-        (video.decoder.as_str(), video.encoder.as_str()),
-        ("software", "software")
+        (video.decoder.as_deref(), video.encoder.as_deref()),
+        (Some("software"), Some("software"))
     );
     assert_eq!(mic(&software).media_source, MediaSource::File);
+}
+
+#[tokio::test]
+async fn gpu_list_always_has_the_software_entry() {
+    let gpus = Acceleration::gpus().await.unwrap();
+    let software = gpus.iter().find(|g| g.is_software).unwrap();
+    assert_eq!(software.id, Acceleration::SOFTWARE);
+    assert!(!software.decoders.is_empty() && !software.encoders.is_empty());
 }
 
 #[tokio::test]

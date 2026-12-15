@@ -190,8 +190,8 @@ fn video(
         input,
         keep_open,
         format,
-        decoder: String::new(),
-        encoder: String::new(),
+        decoder: None,
+        encoder: None,
         hdr: None,
         adaptive_fps: None,
     }

@@ -1,4 +1,5 @@
-use ntgcalls::{HdrMapping, VideoDescription};
+use crate::error::TgCallsError;
+use ntgcalls::{GpuInfo, HdrMapping, NTgCalls, VideoDescription};
 
 /// Where one video is decoded and re-encoded. The default leaves every choice to ntgcalls.
 ///
@@ -23,12 +24,17 @@ impl Acceleration {
         Self::default()
     }
 
+    /// The GPUs ntgcalls can use, and the codecs each one handles. The ids are what [`decoder`](Self::decoder) and [`encoder`](Self::encoder) take.
+    pub async fn gpus() -> Result<Vec<GpuInfo>, TgCallsError> {
+        Ok(NTgCalls::get_gpus().await?)
+    }
+
     /// Decodes and encodes on the CPU.
     pub fn software() -> Self {
         Self::new().decoder(Self::SOFTWARE).encoder(Self::SOFTWARE)
     }
 
-    /// Decodes on this GPU, an id such as `cuda:0` or `vaapi:0`, or [`Acceleration::SOFTWARE`].
+    /// Decodes on this GPU, an id from [`Acceleration::gpus`] such as `cuda:0`, or [`Acceleration::SOFTWARE`].
     pub fn decoder(mut self, id: impl Into<String>) -> Self {
         self.decoder = Some(id.into());
         self
@@ -53,8 +59,8 @@ impl Acceleration {
     }
 
     pub(super) fn apply(&self, mut video: VideoDescription) -> VideoDescription {
-        video.decoder = self.decoder.clone().unwrap_or_default();
-        video.encoder = self.encoder.clone().unwrap_or_default();
+        video.decoder = self.decoder.clone();
+        video.encoder = self.encoder.clone();
         video.hdr = self.hdr;
         video.adaptive_fps = self.adaptive_fps;
         video

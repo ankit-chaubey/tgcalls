@@ -2,7 +2,7 @@
 
 This covers everything that changed since `0.4.0-beta3`, the last beta before the stable `0.4.0`. Most of it is renames, and the compiler will point at each one.
 
-You need ntgcalls `4.0.0-beta08`. tgcalls pins it, so `cargo update` is enough.
+You need ntgcalls `4.0.0-rc01`. tgcalls pins it, so `cargo update` is enough.
 
 ## Playing media
 
@@ -85,7 +85,9 @@ New in conferences: auto rejoin after an E2E failure, stale participant cleanup,
 
 ## Building a `VideoDescription` by hand
 
-ntgcalls `4.0.0-beta08` added four fields to it: `decoder`, `encoder`, `hdr` and `adaptive_fps`. If you fill the struct in yourself, add them (`String::new()`, `String::new()`, `None`, `None` keep the old behaviour). If you go through `Media` or `Source`, there is nothing to do, and `Source::acceleration` sets them for you.
+ntgcalls added four fields to it: `decoder`, `encoder`, `hdr` and `adaptive_fps`. All four are `Option`s, and `None` leaves the choice to ntgcalls, which is the old behaviour. If you go through `Media` or `Source`, there is nothing to do, and `Source::acceleration` sets them for you.
+
+The same release made `RTCServer`'s `username`, `password` and `peer_tag` optional. That only matters if you build an `RTCServer` yourself for `P2PCall`.
 
 ## Inside the crate
 

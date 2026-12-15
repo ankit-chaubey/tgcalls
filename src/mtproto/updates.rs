@@ -172,13 +172,13 @@ fn rtc_servers(connections: &[tl::enums::PhoneConnection]) -> Vec<RTCServer> {
                 } else {
                     w.ipv6.clone()
                 },
-                username: w.username.clone(),
-                password: w.password.clone(),
+                username: Some(w.username.clone()),
+                password: Some(w.password.clone()),
                 port: w.port as u16,
                 turn: w.turn,
                 stun: w.stun,
                 tcp: false,
-                peer_tag: vec![],
+                peer_tag: None,
             },
             tl::enums::PhoneConnection::PhoneConnection(c) => RTCServer {
                 id: c.id as u64,
@@ -188,13 +188,13 @@ fn rtc_servers(connections: &[tl::enums::PhoneConnection]) -> Vec<RTCServer> {
                 } else {
                     c.ipv6.clone()
                 },
-                username: String::new(),
-                password: String::new(),
+                username: None,
+                password: None,
                 port: c.port as u16,
                 turn: false,
                 stun: false,
                 tcp: c.tcp,
-                peer_tag: c.peer_tag.clone(),
+                peer_tag: Some(c.peer_tag.clone()),
             },
         })
         .collect()
@@ -325,5 +325,39 @@ mod tests {
         let servers = rtc_servers(&[conn]);
         assert_eq!(servers[0].ipv6, "1.2.3.4");
         assert_eq!(servers[0].port, 443);
+    }
+
+    #[test]
+    fn reflectors_carry_a_peer_tag_and_webrtc_servers_credentials() {
+        let reflector = tl::enums::PhoneConnection::PhoneConnection(tl::types::PhoneConnection {
+            tcp: true,
+            id: 1,
+            ip: "1.2.3.4".into(),
+            ipv6: String::new(),
+            port: 443,
+            peer_tag: vec![1],
+        });
+        let webrtc = tl::enums::PhoneConnection::Webrtc(tl::types::PhoneConnectionWebrtc {
+            turn: true,
+            stun: false,
+            id: 2,
+            ip: "5.6.7.8".into(),
+            ipv6: String::new(),
+            port: 3478,
+            username: "user".into(),
+            password: "pass".into(),
+        });
+        let servers = rtc_servers(&[reflector, webrtc]);
+        assert_eq!(servers[0].peer_tag, Some(vec![1]));
+        assert_eq!(
+            (
+                servers[0].username.as_deref(),
+                servers[0].password.as_deref()
+            ),
+            (None, None)
+        );
+        assert_eq!(servers[1].peer_tag, None);
+        assert_eq!(servers[1].username.as_deref(), Some("user"));
+        assert_eq!(servers[1].password.as_deref(), Some("pass"));
     }
 }
