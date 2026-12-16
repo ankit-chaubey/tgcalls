@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0-rc2
+
+Same API as `0.4.0-rc1`, nothing to change on your side. Needs ntgcalls `4.0.0-rc02`.
+
+### Changed
+
+- ntgcalls probes the bandwidth before the first video frame and starts its estimate at 1 Mbps, drops frames at an even cadence when the encoder can't keep up, keeps the requested resolution when it re-encodes a passthrough video, and encodes the OpenH264 simulcast layers in parallel.
+- ntgcalls moved to WebRTC M159 and OpenH264 2.7.1, and copies media less while reading it.
+
+### Fixed
+
+- Opus passthrough audio catches up again after a mute.
+- Simulcast layers stay proportional when a video is re-encoded at a lower resolution, and each frame is counted once in the video report.
+
 ## 0.4.0-rc1
 
 Everything since `0.4.0-beta4`. Needs ntgcalls `4.0.0-rc01`. See [MIGRATION.md](MIGRATION.md) for the renames.
@@ -20,7 +34,6 @@ Everything since `0.4.0-beta4`. Needs ntgcalls `4.0.0-rc01`. See [MIGRATION.md](
 - Group calls now send H.264 and AV1 files straight through as well (only VP8 before), and hardware decoders and encoders cover AV1, VP8 and VP9. All of it is inside ntgcalls, so there is nothing to change. Needs ntgcalls `4.0.0-beta07`.
 - `Acceleration` and `Source::acceleration`, to pick the GPU that decodes and re-encodes one video, force software, choose how HDR is mapped, and turn off the adaptive frame rate. `Acceleration::gpus()` lists the GPUs and the codecs each one handles. `HdrMapping` and `GpuInfo` are re-exported.
 - ntgcalls `4.0.0-beta08` re-encodes video in real time, follows the call bandwidth by default, tone maps HDR on the GPU, and reads containers ahead on its own thread. Nothing to change for this either. Needs ntgcalls `4.0.0-beta08`.
-- ntgcalls `4.0.0-rc01` probes the bandwidth before the first video frame, keeps the requested resolution when it re-encodes a passthrough video, and spreads OpenH264 over the cores. Needs ntgcalls `4.0.0-rc01`.
 
 ### Changed
 

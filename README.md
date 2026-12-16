@@ -34,7 +34,7 @@ Add `tgcalls` to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-tgcalls = "=0.4.0-rc1"
+tgcalls = "=0.4.0-rc2"
 ```
 
 Before using `tgcalls`, make sure you have:
