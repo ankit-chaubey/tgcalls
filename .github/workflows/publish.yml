@@ -82,20 +82,16 @@ jobs:
             echo "skip=$skip"
           } >>"$GITHUB_OUTPUT"
 
-          {
-            echo "### $name $version"
-            echo "- already on crates.io: $exists"
-            echo "- real publish: $real"
-            if [ "$skip" = true ]; then
-              echo "- nothing to do, this version is already published"
-            fi
-          } >>"$GITHUB_STEP_SUMMARY"
-
   check:
     needs: plan
     if: needs.plan.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      build_secs: ${{ steps.build.outputs.secs }}
+      test_secs: ${{ steps.test.outputs.secs }}
+      passed: ${{ steps.test.outputs.passed }}
+      failed: ${{ steps.test.outputs.failed }}
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
@@ -107,10 +103,32 @@ jobs:
           sudo apt-get install -y ffmpeg
 
       - name: Build everything
-        run: cargo build --all-targets
+        id: build
+        run: |
+          start=$(date +%s)
+          cargo build --all-targets
+          echo "secs=$(( $(date +%s) - start ))" >>"$GITHUB_OUTPUT"
 
       - name: Run the tests
-        run: cargo test
+        id: test
+        run: |
+          start=$(date +%s)
+          set +e
+          cargo test 2>&1 | tee "$RUNNER_TEMP/test.log"
+          code=${PIPESTATUS[0]}
+          set -e
+          counts=$(awk '/^test result:/ {
+            for (i = 1; i <= NF; i++) {
+              if ($i == "passed;") p += $(i - 1)
+              if ($i == "failed;") f += $(i - 1)
+            }
+          } END { print p + 0, f + 0 }' "$RUNNER_TEMP/test.log")
+          {
+            echo "secs=$(( $(date +%s) - start ))"
+            echo "passed=${counts% *}"
+            echo "failed=${counts#* }"
+          } >>"$GITHUB_OUTPUT"
+          exit "$code"
 
   publish:
     needs: [plan, check]
@@ -140,16 +158,92 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: cargo publish
 
-      - name: Say what happened
-        if: always()
+  summary:
+    needs: [plan, check, publish]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Write the summary
         env:
-          REAL: ${{ needs.plan.outputs.real }}
           NAME: ${{ needs.plan.outputs.name }}
           VERSION: ${{ needs.plan.outputs.version }}
-          RESULT: ${{ job.status }}
+          REAL: ${{ needs.plan.outputs.real }}
+          SKIP: ${{ needs.plan.outputs.skip }}
+          PLAN: ${{ needs.plan.result }}
+          CHECK: ${{ needs.check.result }}
+          PUBLISH: ${{ needs.publish.result }}
+          BUILD_SECS: ${{ needs.check.outputs.build_secs }}
+          TEST_SECS: ${{ needs.check.outputs.test_secs }}
+          PASSED: ${{ needs.check.outputs.passed }}
+          FAILED: ${{ needs.check.outputs.failed }}
         run: |
-          if [ "$REAL" = true ]; then
-            echo "published $NAME $VERSION: $RESULT" >>"$GITHUB_STEP_SUMMARY"
-          else
-            echo "dry run of $NAME $VERSION: $RESULT" >>"$GITHUB_STEP_SUMMARY"
+          fmt() {
+            if [ "$1" -ge 60 ]; then
+              echo "$(( $1 / 60 ))m $(( $1 % 60 ))s"
+            else
+              echo "${1}s"
+            fi
+          }
+
+          if [ "$PLAN" != success ]; then
+            {
+              echo "## publish"
+              echo
+              echo "❌ could not work out what to publish, see the plan job"
+            } >>"$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
+
+          link="https://crates.io/crates/${NAME}/${VERSION}"
+
+          if [ "$SKIP" = true ]; then
+            build="⏭️ skipped"
+            tests="⏭️ skipped"
+            crates="⏭️ [$NAME $VERSION]($link) is already on crates.io, nothing to do"
+          else
+            if [ -n "$BUILD_SECS" ]; then
+              build="✅ built in $(fmt "$BUILD_SECS")"
+            elif [ "$CHECK" = cancelled ]; then
+              build="🚫 cancelled"
+            else
+              build="❌ failed"
+            fi
+
+            if [ -z "$PASSED" ]; then
+              tests="⏭️ not run"
+            elif [ "$FAILED" != 0 ]; then
+              tests="❌ $FAILED failed, $PASSED passed (in $(fmt "$TEST_SECS"))"
+            else
+              tests="✅ $PASSED passed (in $(fmt "$TEST_SECS"))"
+            fi
+
+            case "$PUBLISH" in
+              success)
+                if [ "$REAL" = true ]; then
+                  crates="✅ published [$NAME $VERSION]($link)"
+                else
+                  crates="✅ dry run passed, nothing was published"
+                fi
+                ;;
+              failure) crates="❌ publishing failed, see the publish job" ;;
+              cancelled) crates="🚫 cancelled" ;;
+              *) crates="⏭️ not reached" ;;
+            esac
+          fi
+
+          if [ "$REAL" = true ]; then
+            mode="publish"
+          else
+            mode="dry run"
+          fi
+
+          {
+            echo "## $NAME $VERSION ($mode)"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Build | $build |"
+            echo "| Tests | $tests |"
+            echo "| crates.io | $crates |"
+          } >>"$GITHUB_STEP_SUMMARY"
