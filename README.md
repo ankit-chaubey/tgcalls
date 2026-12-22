@@ -1,7 +1,7 @@
 <img src="https://raw.githubusercontent.com/ankit-chaubey/tgcalls/main/.github/images/tgcalls.png" alt="tgcalls logo" />
 
 <p align="center">
-    <b>An elegant Rust framework for Telegram voice and video calls.</b>
+    <b>An Elegant Rust Framework For Telegram Voice And Video Calls.</b>
     <br>
     <sub>Powered by <a href="https://github.com/pytgcalls/ntgcalls">ntgcalls</a> and <a href="https://github.com/ankit-chaubey/ferogram">ferogram</a>.</sub>
     <br><br>
@@ -24,9 +24,11 @@
 
 # TgCalls [![Crates.io](https://img.shields.io/crates/v/tgcalls.svg?logo=rust&logoColor=%23959DA5&label=crates.io&labelColor=%23282f37&color=%23e5710a)](https://crates.io/crates/tgcalls) [![Downloads](https://img.shields.io/crates/d/tgcalls?logoColor=%23959DA5&labelColor=%23282f37&color=%2328A745)](https://crates.io/crates/tgcalls)
 
-**TgCalls** brings voice and video calling to Telegram clients written in Rust. It bridges Telegram's calling stack with a clean Rust API, making it easy to stream media, join voice chats, and integrate voice and video calling into your Telegram clients.
+> **TgCalls** brings **voice** and **video** calling to Telegram clients written in Rust.
 
-Whether you're building a music bot, a voice assistant, or any application that needs to participate in Telegram calls, TgCalls gets you there with a simple and ergonomic API.
+It bridges Telegram's calling stack with a clean Rust API, making it easy to **stream media**, join voice chats, and integrate voice and video calling into your Telegram application.
+
+Whether you're building a [music bot](https://github.com/ankit-chaubey/RustyMusic), a voice assistant, or any application that needs to participate in Telegram calls, **TgCalls** gets you there with a simple and ergonomic API.
 
 ## Getting Started
 
@@ -37,15 +39,8 @@ Add `tgcalls` to your `Cargo.toml`:
 tgcalls = "=0.4.0-rc2"
 ```
 
-Before using `tgcalls`, make sure you have:
+- **FFmpeg** [Optional] on your `PATH`, only for URLs, codecs ntgcalls can't read, seeking, and recording to formats like `.mp3`. 
 
-- **FFmpeg** on your `PATH`, only for URLs, codecs ntgcalls can't read, seeking, and recording to formats like `.mp3`. Local files in common formats are read by ntgcalls itself.
-
-On Debian/Ubuntu:
-
-```bash
-sudo apt install ffmpeg
-```
 
 ## Examples
 
@@ -67,24 +62,35 @@ On the first run, you'll be asked to sign in with your phone number and login co
     <img src="https://raw.githubusercontent.com/ankit-chaubey/tgcalls/main/.github/images/banner.png" alt="tgcalls banner" />
 </p>
 
+## Features
+
+- Group voice and video chats
+- Direct peer-to-peer calls
+- Real-time audio/video streaming
+- Media playback, seeking and volume control
+- Microphone and camera input
+- Screen sharing
+- Call recording
+- Participant and session management
+- Concurrent call handling
+- Asynchronous event-driven API
+- FFmpeg-based media processing
+
 ## Let's Stream
 
-Joining a group call and playing a file takes just a few lines:
+Joining a group call and streaming media takes just a few lines:
 
 ```rust
 let calls = Calls::new(client);
 calls.play(chat_id, "song.mp3").await?;
 ```
+ - [Simple Calls](https://github.com/ankit-chaubey/tgcalls/blob/main/examples/simple_calls.rs)
 
-Behind the scenes, **TgCalls** handles everything required to get your media into the call. It creates or joins the group call, establishes the media connection, negotiates with Telegram, and streams your audio or video. All you need to provide is the client, the chat, and the media you want to play.
+Behind the scenes, **TgCalls** handles everything required to get your media into the call. All you need to provide is the client, the chat, and the media you want to play.
 
-To leave the call:
+## Configuration and Media Sources
 
-```rust
-calls.leave(chat_id).await?;
-```
-
-Settings go through a builder, and everything that happens in a call arrives on one stream:
+Configure call settings through the builder API and subscribe to events through a single asynchronous stream:
 
 ```rust
 let calls = Calls::builder(client)
@@ -99,7 +105,7 @@ while let Some((chat, event)) = events.next().await {
 }
 ```
 
-For control over a single source, `Media::file` gives a builder: qualities, which tracks, where to start, and whether ffmpeg is involved.
+`Media::file` provides fine-grained control over media sources, including quality, track selection, seeking, and FFmpeg processing.
 
 ```rust
 let source = Media::file("clip.mkv")
@@ -108,17 +114,25 @@ let source = Media::file("clip.mkv")
 calls.play(chat_id, source).await?;
 ```
 
-Encrypted conference calls live on the same manager, `calls.conference()`, and one-to-one calls start from `calls.p2p(user_id)`. Upgrading from `0.3.0`, `0.4.0-beta3` or `0.4.0-beta4`? See [MIGRATION.md](MIGRATION.md).
+Encrypted [conference calls](https://github.com/ankit-chaubey/tgcalls/blob/main/examples/conference_calls.rs) live on the same manager, `calls.conference()`, and one-to-one calls start from `calls.p2p(user_id)`. Upgrading from `0.3.0`, `0.4.0-beta3` or `0.4.0-beta4`? See [MIGRATION.md](MIGRATION.md).
 
-Let's go through the [examples](https://github.com/ankit-chaubey/tgcalls/tree/main/examples) to see it in action:
+## Peer-to-Peer and Conference Calls
 
-```bash
-cargo run --example group_audio_call -- -1001234567890 /path/to/song.mp3
-```
+TgCalls supports end-to-end encrypted one-to-one calls and encrypted conference calls.
 
-Direct, one-on-one calls work the same way in spirit, ring someone, exchange keys, stream, though the setup underneath is a little more involved since P2P calls are end-to-end encrypted and need a live signaling loop while connecting. The `p2p_audio_call` example walks through it end to end.
+- [P2P Audio Call](https://github.com/ankit-chaubey/tgcalls/blob/main/examples/p2p_audio_call.rs)
+- [Conference Calls](https://github.com/ankit-chaubey/tgcalls/blob/main/examples/conference_calls.rs)
+- [Group Screen Sharing](https://github.com/ankit-chaubey/tgcalls/blob/main/examples/group_screen_share.rs)
 
-Video and screen share follow the same pattern, `Media::video`, `Media::av`, and `Media::screen` set it up for you. The `examples/` folder has a short, working file for each of these, that's genuinely the fastest way to see how it all fits together.
+Video calls and screen sharing are available through `Media::video`, `Media::av`, and `Media::screen`.
+
+## Projects Built with TgCalls
+
+### [RustyMusic](https://github.com/ankit-chaubey/RustyMusic)
+
+A Rust-based Telegram music bot powered by TgCalls and Ferogram, featuring voice chat playback, playlists, radio streaming, and queue management.
+
+Try it using the [pre-built binaries](https://github.com/ankit-chaubey/RustyMusic/releases) or explore the [source code](https://github.com/ankit-chaubey/RustyMusic).
 
 ## Credits
 
