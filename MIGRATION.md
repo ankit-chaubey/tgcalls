@@ -1,8 +1,8 @@
-# Migrating to 0.4.0-rc2
+# Migrating to 0.4.0-rc3
 
 This covers everything that changed since `0.4.0-beta3`. Most of it is renames, and the compiler will point at each one.
 
-You need ntgcalls `4.0.0-rc02`. tgcalls pins it, so `cargo update` is enough.
+You need ntgcalls `4.0.0-rc04`. tgcalls pins it, so `cargo update` is enough.
 
 ## Playing media
 

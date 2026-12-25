@@ -36,7 +36,7 @@ Add `tgcalls` to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-tgcalls = "=0.4.0-rc2"
+tgcalls = "=0.4.0-rc3"
 ```
 
 - **FFmpeg** [Optional] on your `PATH`, only for URLs, codecs ntgcalls can't read, seeking, and recording to formats like `.mp3`. 

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.0-rc3
+
+Same API as `0.4.0-rc2`, nothing to change on your side. Needs ntgcalls `4.0.0-rc04`.
+
+### Fixed
+
+- A crash when the audio format changes in the middle of a file.
+- A volume spike at the start of re-encoded audio.
+- ntgcalls keeps its logger registered when the last instance is closed.
+- The ntgcalls Rust crate links the system libraries it was missing on macOS and Windows.
+
+### Changed
+
+- Streamed group calls report the number of speakers.
+
 ## 0.4.0-rc2
 
 Same API as `0.4.0-rc1`, nothing to change on your side. Needs ntgcalls `4.0.0-rc02`.
